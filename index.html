@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KpopK Hub · Gestão</title>
+<style>
+:root{--ink:#151713;--muted:#61665d;--lime:#c8fa31;--green:#649900;--paper:#f1f2ef;--line:#e5e8e0;--rail:#191b18}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px system-ui,sans-serif}button,input,select{font:inherit}button,select{cursor:pointer}button{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #76a400;outline-offset:2px}h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-.8px}h2{font-size:16px;letter-spacing:-.2px}small,.muted{color:var(--muted)}
+header{position:sticky;top:0;z-index:5;height:64px;background:var(--rail);color:white;display:flex;align-items:center;gap:20px;padding:0 22px;border-bottom:1px solid #343630}.icon,.profile{background:none;border:0;color:white;padding:6px}.icon{font-size:21px}.brand{width:174px;position:relative;display:flex;align-items:center;white-space:nowrap;text-decoration:none;color:#fafbf6}.brand b{font-size:30px;font-weight:950;letter-spacing:-3px;font-style:italic;transform:scaleX(1.15);transform-origin:left}.brand em{background:var(--lime);color:#151713;font-size:11px;font-weight:950;transform:rotate(-8deg);padding:0 4px;margin:18px 0 0 22px}.brand img{width:174px;display:block}
+.search{position:relative;width:min(380px,38vw);margin:auto}.search input{width:100%;background:#30332e;border:1px solid #50534b;border-radius:8px;padding:9px 72px 9px 12px;color:white}.search input::placeholder{color:#dedfd9}.search kbd{position:absolute;right:10px;top:9px;color:#d0d3ca;font-size:12px;pointer-events:none}.results{position:absolute;top:44px;width:100%;background:white;color:var(--ink);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px #0002;padding:5px}.results button{display:block;width:100%;text-align:left;background:white;border:0;padding:9px}.results button:hover{background:#eef8d8}.profile{display:flex;align-items:center;gap:9px;text-align:left}.profile small{color:#d4d8ce;display:block}.avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#12150d;font-weight:800}
+aside{position:fixed;inset:64px auto 0 0;width:190px;background:var(--rail);padding:20px 10px;color:white;overflow:auto;z-index:4}nav{display:grid;gap:4px}nav a{min-height:38px;display:flex;align-items:center;gap:11px;padding:8px 11px;color:#f3f5ef;text-decoration:none;border-radius:7px;font-size:13px}nav a:hover{background:#33382f}nav a[aria-current=page]{background:var(--lime);color:#151713;font-weight:800}.nav-icon{width:17px;text-align:center;font-size:17px}.nav-count{margin-left:auto;background:var(--lime);color:#12150d;border-radius:20px;padding:1px 6px;font-size:11px;font-weight:700}
+main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{display:none}.menu-closed main{margin-left:0}.title,.panel-title,.section-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}.title{margin-bottom:16px}.title p{margin-top:4px;color:var(--muted)}.filters{display:flex;gap:8px}.filters select,.section-tools select,.section-tools input{background:white;border:1px solid #dce0d7;border-radius:7px;padding:8px 12px;min-width:120px;color:var(--ink)}
+.grid{display:grid;gap:12px;margin-bottom:12px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.duo{grid-template-columns:47% minmax(0,1fr)}.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px #212c170a}.metric{position:relative;min-height:95px;overflow:hidden;padding-left:46px}.metric .mark{position:absolute;left:14px;top:15px;color:#416926;font-size:22px}.metric strong{display:block;font-size:23px;letter-spacing:-.75px;margin:3px 0}.metric small{font-size:11px}.up{color:#357800;font-weight:750}.down{color:#b12742;font-weight:750}.spark{position:absolute;right:9px;bottom:8px;width:29%;height:31px;background:linear-gradient(#c6ed74,#f5fbe9);clip-path:polygon(0 83%,15% 55%,30% 61%,44% 33%,56% 41%,71% 15%,84% 22%,100% 0,100% 100%,0 100%);opacity:.85}.spark.red{background:linear-gradient(#f28096,#fff2f4)}
+.overview{display:grid;grid-template-columns:44% auto;gap:16px;align-items:center;margin-top:13px}.gauge{width:min(170px,100%);aspect-ratio:2/1;margin:auto;position:relative;overflow:hidden;text-align:center}.gauge::before{content:"";position:absolute;inset:0 0 auto;aspect-ratio:1;border-radius:50%;background:conic-gradient(from 270deg,#65a600 0deg,#a4da14 104deg,#edf0e9 104deg 180deg,transparent 180deg);mask:radial-gradient(transparent 57%,black 58%)}.gauge b,.gauge small{position:relative;display:block}.gauge b{margin-top:24%;font-size:clamp(18px,2.5vw,29px)}.summary div,.task,.line-item{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 7px;border-bottom:1px solid #ebeee7}.summary .highlight{background:#dcfa8b;border:0;border-radius:5px}.quick{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:13px}.tile{background:linear-gradient(white,#f2f3ef);border:1px solid #dfe3db;border-radius:8px;min-height:79px;padding:7px 3px;font-size:12px}.tile:first-child,.primary{background:var(--lime);border-color:#afd91e;font-weight:750}.tile:hover{border-color:#77a818}.tile span{display:block;font-size:22px;margin-bottom:4px}
+.link{padding:2px 0;border:0;background:none;color:#3a610c;font-size:11px;font-weight:750;text-decoration:none;white-space:nowrap}.financial,.movement{width:100%;border-collapse:collapse;margin-top:9px;font-size:12px}.financial td,.movement td,.movement th{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.financial td:not(:first-child){text-align:right}.financial .highlight{background:#ecf9d7;font-weight:750}.financial .highlight:last-child{background:#def79c}.scroll{overflow:auto}.movement th{background:#f5f6f3}.movement tbody tr:hover{background:#fafcf5}.movement .amount{text-align:right}.status{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:750;background:#e5f6cb;color:#315c00}.status.wait{background:#fff0b7;color:#705100}.status.late{background:#ffe1e7;color:#912938}.status.open{background:#eef0ed;color:#4a5146}
+.legend{display:flex;gap:12px;justify-content:center;font-size:11px;margin:8px 0}.legend span::before,.dot{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--key,#78b00a);margin-right:4px}.budget{display:grid;grid-template-columns:53px minmax(35px,1fr) auto;gap:8px;align-items:center;font-size:11px;margin:8px 0}.track{height:9px;background:#edf0e9;border-radius:2px;overflow:hidden}.track i{display:block;height:100%;width:var(--w);background:linear-gradient(90deg,#76ae03,#a4d925)}.budget .track+ .track{margin-top:3px}.budget .track+ .track i{background:#bfc5ba}.cost .line-item{display:grid;grid-template-columns:84px 1fr auto 38px;font-size:11px;padding:5px 0}.task{font-size:12px;padding-inline:0}.task button{border:0;background:none;text-align:left;padding:0}.task button:hover{text-decoration:underline}.task b{white-space:nowrap}.payment{display:flex;align-items:center;justify-content:space-around;gap:8px;margin-top:9px}.donut{width:104px;aspect-ratio:1;border-radius:50%;background:conic-gradient(#73b807 0 77.3%,#ffd32a 77.3% 90.6%,#f46d91 90.6%);display:grid;place-items:center;flex:none}.donut div{background:white;border-radius:50%;width:74px;height:74px;display:grid;place-content:center;text-align:center}.donut b{font-size:22px}.pay-key{font-size:11px;min-width:125px}.pay-key div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0}.chart{width:100%;height:128px;display:block}.balance{background:#eff9d9;padding:5px 7px;border-radius:5px;font-size:11px;white-space:nowrap}.balance b{display:block}
+.btn{border:1px solid #dce0d7;border-radius:7px;background:#fff;padding:8px 11px}.btn.primary{background:var(--lime);border-color:#abd613}.section-tools{justify-content:flex-start;flex-wrap:wrap;margin:12px 0}.empty{padding:22px 0;color:var(--muted)}dialog{border:1px solid var(--line);border-radius:13px;width:min(460px,calc(100% - 28px));padding:21px;color:var(--ink)}dialog::backdrop{background:#111a11a0}dialog h2{font-size:21px;margin-bottom:10px}form label{display:grid;gap:5px;margin:10px 0}form input,form select{width:100%;padding:9px;border:1px solid #dce0d7;border-radius:6px}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.toast{position:fixed;right:18px;bottom:18px;z-index:9;background:#20261b;color:white;border-radius:9px;padding:11px 15px;box-shadow:0 4px 18px #0003}.demo{font-size:11px;color:var(--muted);margin-top:13px}.import-file{width:100%}
+@media(max-width:1200px){.metrics{grid-template-columns:repeat(2,1fr)}.trio{grid-template-columns:repeat(2,minmax(0,1fr))}.quick{grid-template-columns:repeat(3,1fr)}}@media(max-width:900px){.duo{grid-template-columns:1fr}.title{align-items:flex-start;flex-direction:column}.trio{grid-template-columns:1fr}}@media(max-width:680px){header{gap:9px;padding:0 10px}.brand{width:120px}.brand b{font-size:22px}.brand em{margin-left:14px;font-size:9px}.brand img{width:115px}.profile-copy,.search kbd{display:none}.search input{padding-right:8px}.search{width:auto;flex:1}.profile{padding:0}.avatar{width:30px;height:30px;font-size:11px}aside{display:none;width:210px;box-shadow:5px 0 22px #0004}.menu-open aside{display:block}main,.menu-closed main{margin:0;padding:14px 10px}.metrics{gap:7px}.metric{padding-left:11px;min-height:83px}.metric .mark,.spark{display:none}.metric strong{font-size:19px}.panel{padding:11px}.filters select{min-width:0;max-width:50%}.title h1{font-size:23px}}
+</style>
+</head>
+<body>
+<header>
+<button class="icon" id="menu" aria-label="Alternar menu" aria-controls="sidebar" aria-expanded="true">☰</button>
+<a class="brand" href="#dashboard" aria-label="KpopK Hub"><b>KPOPꟼK</b><em>HUB</em></a>
+<div class="search"><input id="search" type="search" placeholder="Buscar no sistema..." aria-label="Buscar no sistema" autocomplete="off"><kbd>Ctrl + K</kbd><div id="results" class="results" hidden></div></div>
+<button class="icon" aria-label="Aprovações pendentes" data-go="aprovacoes">♧</button>
+<button class="profile" data-action="perfil" aria-label="Perfil de Fernanda Martins"><span class="avatar">FM</span><span class="profile-copy"><b>Fernanda Martins</b><small>Administradora</small></span></button>
+</header>
+<aside id="sidebar"><nav aria-label="Menu principal" id="nav"></nav></aside>
+<main id="main"></main>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+'use strict';
+const sections = [
+ ['dashboard','⌂','Dashboard'],['financeiro','▤','Financeiro'],['administrativo','▣','Administrativo'],
+ ['orcamento','▥','Orçamento'],['dre','▱','DRE'],['caixa','↗','Fluxo de Caixa'],
+ ['custos','♧','Centro de Custos'],['pagar','↗','Contas a Pagar'],['receber','↙','Contas a Receber'],
+ ['aprovacoes','☑','Aprovações'],['relatorios','▥','Relatórios'],['cadastros','▧','Cadastros']
+];
+const initial = [
+ ['2025-01-28','Pagamento – Fornecedor Delta','Serviços','Operações','Saída',48750,'Pago','São Paulo'],
+ ['2025-01-28','Recebimento – Cliente Alpha','Receitas','Comercial','Entrada',125000,'Recebido','São Paulo'],
+ ['2025-01-27','Reembolso – Viagem (Equipe Comercial)','Despesas','Comercial','Saída',2340,'Em aprovação','São Paulo'],
+ ['2025-01-27','Assinatura – Plataforma SaaS','Tecnologia','Tecnologia','Saída',6890,'Pago','Online'],
+ ['2025-01-26','Recebimento – Cliente Beta','Receitas','Comercial','Entrada',78600,'Recebido','Online'],
+ ['2025-01-24','Locação – Sala de ensaio','Serviços','Operações','Saída',2200,'Em aberto','São Paulo'],
+ ['2025-01-23','Mensalidades – Turma iniciante','Receitas','Operações','Entrada',3900,'Em aberto','São Paulo'],
+ ['2024-12-19','Oficina de coreografia','Receitas','Operações','Entrada',6500,'Recebido','Online'],
+ ['2024-12-18','Locação – Estúdio','Serviços','Operações','Saída',1800,'Pago','São Paulo']
+];
+const tasks = [
+ ['Aprovar pagamento – Fornecedor Delta',48750,'Hoje'],
+ ['Validar reembolso – Equipe Comercial',2340,'Hoje'],
+ ['Aprovar aditivo contratual – TI',96000,'Amanhã'],
+ ['Analisar orçamento – Projeto Q1',150000,'Amanhã'],
+ ['Revisar compra de materiais',1800,'30/01'],
+ ['Validar locação – Sala de ensaio',2200,'31/01']
+];
+const costs = [['Operações',412380,24.3],['Comercial',298760,17.6],['Tecnologia',256410,15.1],['Administrativo',189520,11.2],['Marketing',138230,8.2]];
+function loadState() {
+ try { return JSON.parse(localStorage.getItem('kpopk-demo-v1')) || {}; }
+ catch { return {}; }
+}
+const saved = loadState();
+const rows = saved.rows || initial.map((row,id) => ({id,row}));
+const approvals = saved.approvals || [];
+const suppliers = saved.suppliers || [['Fornecedor Delta','Serviços'],['Plataforma SaaS','Tecnologia']];
+const $ = selector => document.querySelector(selector);
+const main = $('#main'), dialog = $('#dialog'), search = $('#search'), results = $('#results');
+const currency = Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const money = value => currency.format(value);
+const rounded = value => money(value).split(',')[0];
+const clean = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const dateLabel = value => value.split('-').reverse().join('/');
+const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+let period = '2025-01', unit = '', route = 'dashboard', filter = '', toastTimer;
+function save() {
+ try { localStorage.setItem('kpopk-demo-v1',JSON.stringify({rows,approvals,suppliers})); }
+ catch { /* A sessão atual continua navegável. */ }
+}
+function notify(message) {
+ const toast = $('#toast');
+ toast.textContent = message;
+ toast.hidden = false;
+ clearTimeout(toastTimer);
+ toastTimer = setTimeout(() => toast.hidden = true,2800);
+}
+const link = (id,label) => '<a class="link" href="#'+id+'">'+label+' →</a>';
+const panel = (title,body,action='',classes='') => '<section class="panel '+classes+'"><div class="panel-title"><h2>'+title+'</h2>'+action+'</div>'+body+'</section>';
+const currentRows = () => rows.filter(({row}) => row[0].startsWith(period) && (!unit || row[7] === unit)).sort((a,b) => b.row[0].localeCompare(a.row[0]) || b.id-a.id);
+function metrics() {
+ const incoming = currentRows().filter(({row}) => row[4]==='Entrada').reduce((sum,{row})=>sum+row[5],0);
+ const outgoing = currentRows().filter(({row}) => row[4]==='Saída').reduce((sum,{row})=>sum+row[5],0);
+ const isSample = period==='2025-01' && !unit;
+ const added = rows.filter(({id,row}) => id>=initial.length && row[0].startsWith(period));
+ const delta = type => added.filter(({row}) => row[4]===type).reduce((sum,{row})=>sum+row[5],0);
+ const revenue = isSample ? 2410756+delta('Entrada') : incoming;
+ const expense = isSample ? 1694221+delta('Saída') : outgoing;
+ const gross = revenue-expense, net = gross-(isSample ? 153692 : 0);
+ return {revenue,expense,gross,net,isSample,margin:revenue ? (100*net/revenue).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%' : '0%'};
+}
+function metricsCards(m) {
+ const cards = [['▥','Receita Líquida',m.revenue,'+12,4%'],['▱','Despesas Totais',m.expense,'+5,8%'],['ϟ','Resultado (EBITDA)',m.gross,'+21,6%'],['◎','Resultado Líquido',m.net,'+24,1%']];
+ return '<div class="grid metrics">'+cards.map(([icon,label,value,note],i)=>'<section class="panel metric"><span class="mark" aria-hidden="true">'+icon+'</span>'+label+'<strong>'+rounded(value)+'</strong><small>'+ (m.isSample ? '<span class="'+(i===1?'down':'up')+'">▲ '+note+'</span> vs. mês anterior' : 'Período selecionado')+'</small><i class="spark '+(i===1?'red':'')+'"></i></section>').join('')+'</div>';
+}
+function overview(m) {
+ const values=[['Receita',m.revenue],['Custos',m.isSample?998350:0],['Despesas',m.expense-(m.isSample?998350:0)],['Resultado',m.net]];
+ return panel('Visão Geral','<div class="overview"><div class="gauge"><b>'+m.margin+'</b><small>Margem Líquida</small></div><div class="summary">'+values.map(([k,v],i)=>'<div class="'+(i===3?'highlight':'')+'">'+k+'<b>'+rounded(v)+'</b></div>').join('')+'</div></div>');
+}
+function quickActions() {
+ const actions=[['despesa','⊕','Nova Despesa'],['receita','⊕','Nova Receita'],['solicitar','⊙','Solicitar Aprovação'],['relatorio','▥','Emitir Relatório'],['importar','⇩','Importar Extrato'],['fornecedor','♙','Cadastrar Fornecedor']];
+ return panel('Ações rápidas','<div class="quick">'+actions.map(([id,icon,label])=>'<button class="tile" data-action="'+id+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'</div>');
+}
+function dre(m) {
+ const cost = m.isSample?998350:0;
+ const lines=[['Receita Líquida',m.revenue],['(−) Custos',-cost],['(−) Despesas Operacionais',-(m.expense-cost)],['= EBITDA',m.gross],['(−) Depreciação e ajustes',m.net-m.gross],['= Resultado Líquido',m.net]];
+ return panel('DRE Resumida','<div class="scroll"><table class="financial"><tbody>'+lines.map(([label,value],i)=>'<tr class="'+([3,5].includes(i)?'highlight':'')+'"><td>'+label+'</td><td>'+rounded(value)+'</td><td>'+(m.revenue?(100*value/m.revenue).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'0,0')+'%</td></tr>').join('')+'</tbody></table></div>');
+}
+function budget(m) {
+ const entries=[['Receita',m.revenue,2300000],['Custos',m.isSample?998350:0,1050000],['Despesas',m.expense-(m.isSample?998350:0),720000]];
+ return panel('Orçamento vs. Realizado','<div class="legend"><span>Realizado</span><span style="--key:#bfc5ba">Orçado</span></div>'+entries.map(([label,actual,expected])=>'<div class="budget"><b>'+label+'</b><div><div class="track"><i style="--w:'+Math.min(100,100*actual/2500000)+'%"></i></div><div class="track"><i style="--w:'+100*expected/2500000+'%"></i></div></div><div><b>'+rounded(actual)+'</b><br><small>'+rounded(expected)+'</small></div></div>').join(''));
+}
+function flow(m) {
+ const labels=['Ago/24','Set/24','Out/24','Nov/24','Dez/24','Jan/25'];
+ const heights=[47,46,54,59,65,71];
+ const chart=labels.map((label,i)=>{const x=35+i*49,h=heights[i];return '<rect x="'+x+'" y="'+(104-h)+'" width="13" height="'+h+'" fill="#78b607"/><rect x="'+(x+15)+'" y="'+(104-h*.65)+'" width="13" height="'+h*.65+'" fill="#bcc4b4"/><circle cx="'+(x+7)+'" cy="'+(49-i*6)+'" r="3" fill="#85b919"/><text x="'+(x+12)+'" y="119" text-anchor="middle">'+label+'</text>';}).join('');
+ if (!m.isSample) return panel('Fluxo de Caixa','<div class="summary"><div>Entradas <b>'+money(m.revenue)+'</b></div><div>Saídas <b>'+money(m.expense)+'</b></div><div>Saldo do período <b>'+money(m.gross)+'</b></div></div>');
+ return panel('Fluxo de Caixa','<div class="legend"><span>Entradas</span><span style="--key:#bcc4b4">Saídas</span><span>Saldo</span></div><svg class="chart" viewBox="0 0 330 125" role="img" aria-label="Fluxo de caixa ilustrativo de agosto a janeiro" font-size="9" fill="#454b42"><path d="M28 15H323 M28 37H323 M28 59H323 M28 81H323 M28 104H323" stroke="#e7ebe3"/><path d="M42 49L287 19" fill="none" stroke="#79a80c" stroke-width="2"/>'+chart+'</svg>','<span class="balance">Saldo atual<b>R$ 1.287.540</b></span>');
+}
+function costPanel() {
+ const values = period==='2025-01' && !unit ? costs : Object.entries(currentRows().reduce((total,{row})=>{if(row[4]==='Saída')total[row[3]]=(total[row[3]]||0)+row[5];return total;},{})).map(([name,amount])=>[name,amount,metrics().expense?100*amount/metrics().expense:0]);
+ return panel('Centro de Custos',values.length ? values.map(([name,value,share])=>'<div class="line-item"><span>'+clean(name)+'</span><div class="track"><i style="--w:'+Math.min(100,share*3)+'%"></i></div><b>'+rounded(value)+'</b><small>'+share.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%</small></div>').join('') : '<p class="empty">Sem despesas no período.</p>', '', 'cost');
+}
+function taskPanel(all=false) {
+ const pending = approvals.reduce((count,item)=>count+(item.result?0:1),0);
+ const open = [...tasks.map(([name,value,due],id)=>({id,name,value,due})),...approvals.filter(item=>item.id>=tasks.length)].map(item=>({...item,result:approvals.find(a=>a.id===item.id)?.result})).filter(item=>all||!item.result);
+ const count = tasks.length - approvals.filter(item=>item.id<tasks.length && item.result).length + pending;
+ return panel('Tarefas / Aprovações',open.length?open.slice(0,all?undefined:4).map(({id,name,value,due,result})=>'<div class="task"><button data-task="'+id+'">'+clean(name)+'</button><b>'+money(value)+'</b><small>'+clean(result||due)+'</small></div>').join(''):'<p class="empty">Nenhuma aprovação pendente.</p>',all?'<button class="btn" data-action="solicitar">Solicitar aprovação</button>':link('aprovacoes','Ver todas ('+count+')'));
+}
+function payPanel() {
+ const sample=period==='2025-01'&&!unit;
+ const outgoing=currentRows().filter(({row})=>row[4]==='Saída');
+ const counts=sample?[221,38,27]:['Pago','Em aberto','Em atraso'].map(status=>outgoing.filter(({row})=>row[6]===status).length);
+ const total=counts.reduce((sum,n)=>sum+n,0), percent=n=>total?100*n/total:0;
+ const gradient = total?'conic-gradient(#73b807 0 '+percent(counts[0])+'%,#ffd32a '+percent(counts[0])+'% '+percent(counts[0]+counts[1])+'%,#f46d91 '+percent(counts[0]+counts[1])+'%)':'#e5e8e0';
+ return panel('Status de Pagamentos','<div class="payment"><div class="donut" style="background:'+gradient+'"><div><b>'+total+'</b><small>Pagamentos</small></div></div><div class="pay-key">'+['Pagos','A vencer','Em atraso'].map((label,i)=>'<div><span><i class="dot" style="--key:'+['#73b807','#ffd32a','#f46d91'][i]+'"></i>'+label+'</span><b>'+counts[i]+'</b></div>').join('')+'</div></div>');
+}
+function movement(items,title,action='') {
+ const headings=['Data','Descrição','Categoria','Centro de Custo','Tipo','Valor','Status','Ações'];
+ return panel(title,items.length?'<div class="scroll"><table class="movement"><thead><tr>'+headings.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+items.map(({id,row:r})=>'<tr><td>'+dateLabel(r[0])+'</td><td>'+clean(r[1])+'</td><td>'+clean(r[2])+'</td><td>'+clean(r[3])+'</td><td class="'+(r[4]==='Entrada'?'up':'down')+'">'+r[4]+'</td><td class="amount">'+money(r[5])+'</td><td><span class="status '+({'Em aprovação':'wait','Em atraso':'late','Em aberto':'open'}[r[6]]||'')+'">'+r[6]+'</span></td><td><button class="link" aria-label="Detalhes de '+clean(r[1])+'" data-row="'+id+'">•••</button></td></tr>').join('')+'</tbody></table></div>':'<p class="empty">Nenhuma movimentação encontrada.</p>',action);
+}
+function getFiltered() {
+ const type = {pagar:'Saída',receber:'Entrada'}[route];
+ return currentRows().filter(({row})=>(!type||row[4]===type)&&(!filter||normalize(row.slice(1,4).join(' ')).includes(normalize(filter))));
+}
+function switchRoute() {
+ const next=location.hash.slice(1);
+ route=sections.some(([id])=>id===next)?next:'dashboard';
+ filter='';
+ document.body.classList.remove('menu-open');
+ updateMenu();
+ render();
+}
+function updateMenu() {
+ $('#menu').setAttribute('aria-expanded',String(matchMedia('(max-width:680px)').matches?document.body.classList.contains('menu-open'):!document.body.classList.contains('menu-closed')));
+}
+function render() {
+ const m=metrics();
+ const openCount=tasks.length+approvals.filter(a=>a.id>=tasks.length).length-approvals.filter(a=>a.result).length;
+ $('#nav').innerHTML=sections.map(([id,icon,label])=>'<a href="#'+id+'" '+(route===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+(id==='aprovacoes'&&openCount?'<span class="nav-count">'+openCount+'</span>':'')+'</a>').join('');
+ const label=sections.find(([id])=>id===route)[2];
+ const options=(list,value)=>list.map(([key,text])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+text+'</option>').join('');
+ const filters='<div class="filters"><select id="period" aria-label="Período">'+options([['2025-01','Jan/2025'],['2024-12','Dez/2024']],period)+'</select><select id="unit" aria-label="Unidade">'+options([['','Todas as unidades'],['São Paulo','São Paulo'],['Online','Online']],unit)+'</select></div>';
+ let content;
+ switch(route) {
+ case 'dashboard':
+  content=metricsCards(m)+'<div class="grid duo">'+overview(m)+quickActions()+'</div><div class="grid trio">'+dre(m)+budget(m)+flow(m)+'</div><div class="grid trio">'+costPanel()+taskPanel()+payPanel()+'</div>'+movement(currentRows().slice(0,5),'Movimentações Recentes',link('financeiro','Ver todas as movimentações'));
+  break;
+ case 'financeiro': case 'pagar': case 'receber':
+  content='<div class="section-tools"><input id="row-filter" type="search" aria-label="Filtrar movimentações" placeholder="Filtrar movimentações..." value="'+clean(filter)+'">'+(route!=='receber'?'<button class="btn primary" data-action="despesa">Nova despesa</button>':'')+(route!=='pagar'?'<button class="btn '+(route==='receber'?'primary':'')+'" data-action="receita">Nova receita</button>':'')+'</div><div id="ledger">'+movement(getFiltered(),label)+'</div>';
+  break;
+ case 'administrativo': content='<div class="grid duo">'+taskPanel()+panel('Fornecedores','<div class="summary">'+suppliers.map(([name,type])=>'<div>'+clean(name)+'<small>'+clean(type)+'</small></div>').join('')+'</div>',link('cadastros','Ver cadastros'))+'</div>'; break;
+ case 'orcamento': content=budget(m); break;
+ case 'dre': content=dre(m); break;
+ case 'caixa': content=flow(m); break;
+ case 'custos': content=costPanel(); break;
+ case 'aprovacoes': content=taskPanel(true); break;
+ case 'relatorios': content=panel('Movimentações do período','<p class="muted">Exporte os lançamentos do período e da unidade selecionados.</p><div class="section-tools"><button class="btn primary" data-action="exportar">Baixar CSV</button></div>'); break;
+ case 'cadastros': content=panel('Fornecedores','<div class="summary">'+suppliers.map(([name,type])=>'<div>'+clean(name)+'<small>'+clean(type)+'</small></div>').join('')+'</div>','<button class="btn primary" data-action="fornecedor">Cadastrar fornecedor</button>'); break;
+ }
+ main.innerHTML='<div class="title"><div><h1>'+(route==='dashboard'?'Bom dia, Fernanda! 👋':label)+'</h1>'+(route==='dashboard'?'<p>Painel administrativo e financeiro da KpopK Hub.</p>':'')+'</div>'+filters+'</div>'+content+'<p class="demo">Protótipo de demonstração · Dados fictícios</p>';
+}
+const options = items => items.map(value=>'<option>'+clean(value)+'</option>').join('');
+const field = (name,label,type='text',attrs='') => '<label>'+label+'<input name="'+name+'" type="'+type+'" required '+attrs+'></label>';
+const select = (name,label,items) => '<label>'+label+'<select name="'+name+'">'+options(items)+'</select></label>';
+const amountField = field('amount','Valor (R$)','number','min="0.01" step="0.01"');
+const unitField = select('unit','Unidade',unit==='Online'?['Online','São Paulo']:['São Paulo','Online']);
+function modal(title,body,submit,handler) {
+ dialog.innerHTML='<h2 id="dialog-title">'+title+'</h2><form>'+body+'<div class="dialog-actions"><button class="btn" type="button" data-action="fechar">'+(submit?'Cancelar':'Fechar')+'</button>'+(submit?'<button class="btn primary" type="submit">'+submit+'</button>':'')+'</div></form>';
+ if(handler) dialog.querySelector('form').onsubmit=event=>{
+  event.preventDefault();
+  const message=handler(new FormData(event.currentTarget),event.submitter);
+  save();
+  dialog.close();
+  render();
+  notify(message);
+ };
+ if(!dialog.open) dialog.showModal();
+}
+function editor(type) {
+ const isIncome=type==='Entrada';
+ modal(isIncome?'Nova receita':'Nova despesa',field('description','Descrição','text','maxlength="120"')+amountField+
+  field('date','Data','date','value="'+period+'-28" min="'+period+'-01" max="'+period+'-'+new Date(Number(period.slice(0,4)),Number(period.slice(5)),0).getDate()+'"')+
+  select('category','Categoria',isIncome?['Receitas','Mensalidades','Eventos']:['Despesas','Serviços','Tecnologia'])+
+  select('center','Centro de custo',costs.map(([name])=>name))+unitField,'Salvar lançamento',data=>{
+  rows.push({id:Math.max(-1,...rows.map(r=>r.id))+1,row:[data.get('date'),data.get('description'),data.get('category'),data.get('center'),type,Number(data.get('amount')),'Em aberto',data.get('unit')]});
+  return 'Lançamento registrado.';
+ });
+}
+function exportCsv() {
+ const escapeCell = value => {
+  let safe=String(value);
+  if (/^[=+@-]/.test(safe)) safe="'"+safe;
+  return '"'+safe.replaceAll('"','""')+'"';
+ };
+ const data=[['Data','Descrição','Categoria','Centro de custo','Tipo','Valor','Status','Unidade'],...currentRows().map(({row})=>row)];
+ const csv=data.map(row=>row.map(escapeCell).join(';')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+ const anchor=document.createElement('a');
+ anchor.href=url;
+ anchor.download='KpopK-movimentacoes-'+period+'.csv';
+ anchor.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ notify('Relatório baixado.');
+}
+function action(name) {
+ switch(name) {
+ case 'fechar': dialog.close(); break;
+ case 'despesa': editor('Saída'); break;
+ case 'receita': editor('Entrada'); break;
+ case 'solicitar':
+  modal('Solicitar aprovação',field('description','Descrição','text','maxlength="120"')+amountField,'Enviar solicitação',data=>{
+   const id=Math.max(tasks.length-1,...approvals.map(item=>item.id))+1;
+   approvals.push({id,name:data.get('description'),value:Number(data.get('amount')),due:'Nova'});
+   return 'Solicitação registrada.';
+  });
+  break;
+ case 'fornecedor':
+  modal('Cadastrar fornecedor',field('name','Nome','text','maxlength="100"')+field('category','Categoria','text','maxlength="60"'),'Salvar fornecedor',data=>{
+   suppliers.push([data.get('name'),data.get('category')]);
+   return 'Fornecedor cadastrado.';
+  }); break;
+ case 'relatorio': location.hash='relatorios'; break;
+ case 'exportar': exportCsv(); break;
+ case 'importar':
+  modal('Importar extrato','<p class="muted">Selecione um arquivo para simular o envio do extrato.</p><label>Arquivo CSV ou OFX<input class="import-file" name="file" type="file" accept=".csv,.ofx" required></label>','Simular importação',data=>'Arquivo selecionado: '+data.get('file').name+'.'); break;
+ case 'perfil': modal('Fernanda Martins','<p>Administradora · KpopK Hub</p><p class="demo">Perfil da demonstração</p>'); break;
+ }
+}
+function rowDetail(id) {
+ const entry=rows.find(item=>item.id===id);
+ if(!entry) return;
+ const r=entry.row;
+ const details='<div class="summary">'+[['Descrição',r[1]],['Data',dateLabel(r[0])],['Unidade',r[7]],['Valor',money(r[5])],['Status',r[6]]].map(([k,v])=>'<div>'+k+'<b>'+clean(v)+'</b></div>').join('')+'</div>';
+ const canSettle=r[6]==='Em aberto'||r[6]==='Em atraso';
+ modal('Detalhes do lançamento',details,canSettle?(r[4]==='Entrada'?'Marcar como recebido':'Marcar como pago'):'',()=>{
+  r[6]=r[4]==='Entrada'?'Recebido':'Pago';
+  return 'Status atualizado.';
+ });
+}
+function taskDetail(id) {
+ const base=tasks[id], existing=approvals.find(item=>item.id===id);
+ if(!base&&!existing) return;
+ const task=base?{id,name:base[0],value:base[1],due:base[2],result:existing?.result}:existing;
+ const controls=task.result?'':'<label>Decisão<select name="decision"><option>Aprovada</option><option>Recusada</option></select></label>';
+ modal('Detalhes da aprovação','<p>'+clean(task.name)+'</p><div class="summary"><div>Valor <b>'+money(task.value)+'</b></div><div>Situação <b>'+clean(task.result||'Pendente')+'</b></div></div>'+controls,task.result?'':'Registrar decisão',data=>{
+  if(existing) existing.result=data.get('decision');
+  else approvals.push({...task,result:data.get('decision')});
+  return 'Decisão registrada.';
+ });
+}
+function findSections() {
+ const value=normalize(search.value.trim());
+ results.innerHTML=value?sections.filter(([, ,title])=>normalize(title).includes(value)).map(([id,,title])=>'<button data-go="'+id+'">'+title+'</button>').join('')||'<p class="empty">Nenhuma tela encontrada.</p>':'';
+ results.hidden=!value;
+}
+document.addEventListener('click',event=>{
+ const target=event.target.closest('button,a');
+ if(!event.target.closest('.search')) results.hidden=true;
+ if(!target) return;
+ if(target.id==='menu') {
+  document.body.classList.toggle(matchMedia('(max-width:680px)').matches?'menu-open':'menu-closed');
+  updateMenu();
+ } else if(target.dataset.go) {
+  location.hash=target.dataset.go;
+  search.value='';
+  results.hidden=true;
+ } else if(target.dataset.action) action(target.dataset.action);
+ else if(target.dataset.row!==undefined) rowDetail(Number(target.dataset.row));
+ else if(target.dataset.task!==undefined) taskDetail(Number(target.dataset.task));
+ else if(target.closest('#nav')&&target.hash===location.hash) {
+  document.body.classList.remove('menu-open');
+  updateMenu();
+ }
+});
+document.addEventListener('input',event=>{
+ if(event.target===search) findSections();
+ if(event.target.id==='row-filter'){
+  filter=event.target.value;
+  $('#ledger').innerHTML=movement(getFiltered(),sections.find(([id])=>id===route)[2]);
+ }
+});
+main.addEventListener('change',event=>{
+ if(event.target.id==='period') period=event.target.value;
+ else if(event.target.id==='unit') unit=event.target.value;
+ else return;
+ render();
+});
+document.addEventListener('keydown',event=>{
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+  event.preventDefault();
+  search.focus();
+ }
+ if(event.target===search&&event.key==='Escape') results.hidden=true;
+ if(event.target===search&&event.key==='Enter'&&!results.hidden) results.querySelector('button')?.click();
+});
+window.addEventListener('hashchange',()=>{switchRoute();window.scrollTo(0,0);});
+matchMedia('(max-width:680px)').addEventListener('change',updateMenu);
+switchRoute();
+</script>
+</body>
+</html>
