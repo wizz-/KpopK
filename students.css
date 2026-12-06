@@ -52,4 +52,19 @@
 .student-step input:hover,.student-step select:hover,.student-step textarea:hover{border-color:#d9ded3}
 .student-actions{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:14px 24px;background:white;box-shadow:0 -1px var(--line)}
 .student-actions .btn{border-radius:9px;padding-inline:15px}
+.student-actions{flex-wrap:wrap}
+.student-profile-card{margin-top:16px}
+.student-profile-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.student-profile-card h2{font-size:18px}
+.student-profile-card > .muted{margin-top:12px}
+.student-profile-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0 0}
+.student-profile-data dt{font-size:13px;color:var(--muted)}
+.student-profile-data dd{margin:3px 0 0;overflow-wrap:anywhere}
+.student-history{list-style:none;padding:0;margin:12px 0 0}
+.student-history li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.student-history small{display:block;margin-top:3px;color:var(--muted)}
+.student-history p{margin-top:5px;white-space:pre-wrap}
+.student-history li > div{min-width:0;overflow-wrap:anywhere}
+#contact-form{margin-top:14px;padding:14px;background:#fafbf8;border:1px solid var(--line);border-radius:10px}
+#contact-form .student-profile-heading{justify-content:flex-end;margin-top:12px}
 @media(max-width:760px){.student-step{grid-template-columns:1fr;gap:14px;padding:17px}.student-actions{padding-inline:17px}}

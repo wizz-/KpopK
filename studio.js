@@ -4,7 +4,8 @@ const studioDirectory = (() => {
  const storageKey = demoData.key('kpopk-studio-v1');
  const weekdays = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
  const sections = {
-  agenda: ['Agenda do estúdio','Veja as aulas da semana em todas as unidades.'],
+  agenda: ['Agenda do estúdio','Consulte os horários por unidade e abra uma aula para ver os alunos.'],
+  'minhas-aulas': ['Minhas aulas','Consulte suas aulas e registre a presença.'],
   grade: ['Grade de horários','Consulte os horários recorrentes e os períodos dos projetos.'],
   turmas: ['Turmas','Organize horários, matrículas e aulas experimentais.'],
   estrutura: ['Unidades e salas','Cadastre os espaços e a capacidade de cada sala.'],
@@ -14,7 +15,10 @@ const studioDirectory = (() => {
  const initialAreas = [{id:'dança',name:'Dança'},{id:'música',name:'Música'},{id:'outra',name:'Outra'}];
  const filters = {unit:'',room:'',teacher:''};
  let agendaMonday;
- let agendaView;
+ let agendaDate;
+ let agendaView = 'day';
+ let teacherId;
+ let teacherDate;
  const uid = () => crypto.randomUUID?.() ?? `studio-${Date.now()}-${Math.random().toString(36).slice(2)}`;
  const time = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
  const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) &&
@@ -51,7 +55,7 @@ const studioDirectory = (() => {
  const section = (title,content) => `<section class="studio-card"><h2>${title}</h2>${content}</section>`;
 
  function load() {
-  const initial = {units:[],rooms:[],teachers:[],areas:initialAreas,modalities:[],classes:[]};
+  const initial = {units:[],rooms:[],teachers:[],areas:initialAreas,modalities:[],classes:[],sessions:[]};
   try { return {...initial,...(JSON.parse(localStorage.getItem(storageKey)) || demoData.studio)}; }
   catch { return {...initial,...demoData.studio}; }
  }
@@ -63,11 +67,18 @@ const studioDirectory = (() => {
   if (item.type==='project' && (!date(item.from) || !date(item.until) || item.until<item.from)) return 'Informe um período válido para o projeto.';
   if (!item.slots.length) return 'Inclua pelo menos um horário na grade.';
   if (item.enrolled.length>item.capacity) return 'A capacidade é menor que o número de alunos matriculados.';
-  if (item.type==='project' && item.trials.length) return 'Cancele os agendamentos experimentais antes de transformar a turma em projeto.';
-  for (const trial of item.trials) {
+  const scheduledTrials = item.trials.filter(upcoming);
+  if (item.type==='project' && scheduledTrials.length) return 'Cancele os agendamentos experimentais antes de transformar a turma em projeto.';
+  for (const trial of scheduledTrials) {
    if (!item.slots.some(slot=>slot.day===weekday(trial.date) && slot.start===trial.start) ||
        !inPeriod(item,trial.date)) return 'Há uma experimental vinculada a um horário alterado. Cancele ou reagende antes de salvar.';
    if (occupied(item,trial.date,trial.start)>item.capacity) return 'Há uma aula experimental que ultrapassa a capacidade informada.';
+  }
+  for (const booking of cardBookings(item).filter(entry=>entry.date>=iso(new Date()))) {
+   if (item.type!=='regular' || !item.slots.some(slot=>slot.day===weekday(booking.date) && slot.start===booking.start)) {
+    return 'Há uma reserva de card vinculada a um horário alterado. Cancele a reserva antes de salvar.';
+   }
+   if (occupied(item,booking.date,booking.start)>item.capacity) return 'A capacidade é menor que a ocupação de uma aula com reserva de card.';
   }
   for (const [index,slot] of item.slots.entries()) {
    if (!Number.isInteger(slot.day) || slot.day<0 || slot.day>6 || !time(slot.start) || !time(slot.end) || slot.end<=slot.start) return 'Informe início e término válidos em todos os horários.';
@@ -82,11 +93,43 @@ const studioDirectory = (() => {
   return '';
  }
 
+ const trialStatuses = ['Agendada','Compareceu','Faltou','Cancelada'];
+ const trialStatus = trial => trial.status || trialStatuses[0];
+ const pending = trial => trialStatus(trial)===trialStatuses[0];
+ const upcoming = trial => pending(trial) && trial.date>=iso(new Date());
+ const cardBookings = item => planDirectory.bookings().filter(booking=>booking.classId===item.id);
+ const atSession = (entry,value,start) => entry.date===value && entry.start===start;
+ const headcount = (item,value,start) => item.trials.filter(trial=>atSession(trial,value,start) &&
+  !item.enrolled.includes(trial.student) && (pending(trial) || trialStatus(trial)==='Compareceu')).length;
  function occupied(item,value,start) {
-  return item.enrolled.length+item.trials.filter(trial=>trial.date===value && trial.start===start).length;
+  return item.enrolled.length+headcount(item,value,start)+
+   cardBookings(item).filter(booking=>atSession(booking,value,start)).length;
  }
 
- function render(root,route,notify,pageIcon) {
+ function studentBusy(classes,student,value,slot) {
+  const bookings = planDirectory.bookings().filter(booking=>booking.student===student);
+  return classes.some(item=>inPeriod(item,value) && item.slots.some(other=>other.day===slot.day &&
+   other.start<slot.end && slot.start<other.end &&
+   (item.enrolled.includes(student) || item.trials.some(trial=>pending(trial) && trial.student===student &&
+    atSession(trial,value,other.start)) || bookings.some(booking=>booking.classId===item.id && atSession(booking,value,other.start)))));
+ }
+
+ function cardSessions(student,value) {
+  if (!date(value) || value<iso(new Date())) return [];
+  const state = load();
+  const unitFor = item => {
+   const room = state.rooms.find(row=>row.id===item.room);
+   return state.units.find(unit=>unit.id===room?.unit)?.name;
+  };
+  return state.classes.filter(item=>item.type==='regular').flatMap(item=>item.slots
+   .filter(slot=>slot.day===weekday(value) && occupied(item,value,slot.start)<item.capacity &&
+    !studentBusy(state.classes,student,value,slot))
+   .map(slot=>({id:`${item.id}/${slot.start}`,classId:item.id,name:item.name,start:slot.start,
+    label:[`${slot.start}–${slot.end} · ${item.name}`,unitFor(item)].filter(Boolean).join(' · ')})))
+   .sort((a,b)=>a.start.localeCompare(b.start) || byName(a,b));
+ }
+
+ function render(root,route,notify,pageIcon,studentAction) {
   let state = load();
   const students = studentDirectory.list().sort(byName);
   const find = (collection,id) => state[collection].find(item=>item.id===id);
@@ -103,11 +146,18 @@ const studioDirectory = (() => {
    .map(room=>[room.id,`${name('units',room.unit)} · ${room.name}`]);
   const schedule = item => [...item.slots].sort((a,b)=>a.day-b.day || a.start.localeCompare(b.start));
   const projectPeriod = item => item.type==='project' ? `${fullDate(item.from)} a ${fullDate(item.until)}` : 'Recorrente';
+  const occurrence = (item,value,start) => {
+   const id = JSON.stringify([item.id,value,start]);
+   return find('sessions',id) || {id,classId:item.id,date:value,start};
+  };
+  const sessionTeacher = (item,value,start) => occurrence(item,value,start).substitute || item.teacher;
+  const slotOn = (item,value,start) => inPeriod(item,value) && item.slots.find(slot=>slot.day===weekday(value) && slot.start===start);
+  const attendanceLabel = {present:'Presente',absent:'Faltou',pending:'Pendente'};
 
-  function save(collection,item) {
+  function save(collection,item,changes={}) {
    const current = state[collection];
    const items = current.some(row=>row.id===item.id) ? current.map(row=>row.id===item.id?item:row) : [...current,item];
-   const updated = {...state,[collection]:items};
+   const updated = {...state,...changes,[collection]:items};
    try { localStorage.setItem(storageKey,JSON.stringify(updated)); }
    catch { return 'Não foi possível salvar neste navegador.'; }
    state = updated;
@@ -134,8 +184,9 @@ const studioDirectory = (() => {
     if (issue) { showError(issue); return; }
     completed=true;
     dialog.close();
-    draw();
-    notify('Alterações salvas.');
+    if (studentAction) studentAction.refresh();
+    else draw();
+    notify(studentAction?.kind==='schedule' ? 'Experimental agendada.' : 'Alterações salvas.');
    });
    dialog.addEventListener('close',()=>{dialog.remove();onClose?.(completed);},{once:true});
    dialog.showModal();
@@ -241,32 +292,47 @@ const studioDirectory = (() => {
    togglePeriod();
   }
   function roster(item,value,start) {
-   const trials = value ? item.trials.filter(trial=>trial.date===value && trial.start===start) :
+   const trials = value ? item.trials.filter(trial=>atSession(trial,value,start) && trialStatus(trial)!=='Cancelada') :
     [...item.trials].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
    const enrolled = [...item.enrolled].sort((a,b)=>studentName(a).localeCompare(studentName(b),'pt-BR'));
+   const cards = cardBookings(item).filter(booking=>!value || atSession(booking,value,start));
+   const marked = new Map((value ? occurrence(item,value,start).attendance || [] : []).map(row=>[row.student,row.status]));
+   const attendanceText = student => marked.has(student) ? `<small>${attendanceLabel[marked.get(student)]}</small>` : '';
    const people = (rows,kind) => rows.length ? `<ul class="studio-roster">${rows.map(entry=>{
     const id = kind==='trial' ? entry.student : entry;
-    const detail = kind==='trial' && !value ? `<small>${fullDate(entry.date)} · ${entry.start}</small>` : '';
-    return `<li><span><strong>${clean(studentName(id))}</strong>${detail}</span>${value?'':button(kind==='trial'?'remove-trial':'remove-enrolled','Remover',kind==='trial'?entry.id:id)}</li>`;
+    const detail = kind==='trial' ? `<small>${fullDate(entry.date)} · ${entry.start} · ${trialStatus(entry)}</small>` : '';
+    const action = kind==='trial' ? (pending(entry)?button('trial-status','Registrar resultado',entry.id):'') :
+     (value?'':button('remove-enrolled','Remover',id));
+    return `<li><span><strong>${clean(studentName(id))}</strong>${detail}${kind==='trial'?'':attendanceText(id)}</span>${action}</li>`;
    }).join('')}</ul>` : empty(kind==='trial'?'Nenhuma aula experimental agendada.':'Nenhum aluno matriculado.');
    return section('Matriculados',people(enrolled,'enrolled'))+
-    (item.type==='regular'?section('Experimentais',people(trials,'trial')):'');
+    (item.type==='regular' || trials.length ? section('Experimentais',people(trials,'trial')):'')+
+    (cards.length ? section('Reservas de card',`<ul class="studio-roster">${cards.map(booking=>
+     `<li><span><strong>${clean(studentName(booking.student))}</strong><small>${fullDate(booking.date)} · ${booking.start}</small>${attendanceText(booking.student)}</span></li>`).join('')}</ul>`) : '');
   }
 
   function details(id,value='',start='') {
    const item = find('classes',id);
    if (!item) return;
    const slot = value && item.slots.find(row=>row.day===weekday(value) && row.start===start);
+   const record = value ? occurrence(item,value,start) : null;
    const controls = value ? button('manage-class','Gerenciar turma',id)+
+    (value>=iso(new Date()) ? button('assign-cover',record.request?.status==='pending'?'Revisar pedido de substituição':'Definir substituto',id) : '')+
     (item.type==='regular' && value>=iso(new Date()) ? button('trial','Agendar experimental',id,true) : '') :
     button('edit-class','Editar turma',id)+button('enroll','Vincular aluno',id,true)+
     (item.type==='regular'?button('trial','Agendar experimental',id):'');
    const scheduleText = slot ? `${fullDate(value)} · ${slot.start}–${slot.end}` :
     schedule(item).map(row=>`${weekdays[row.day]} ${row.start}–${row.end}`).join(' · ');
    const total = value ? occupied(item,value,start) : item.enrolled.length;
-   const {dialog} = modal(item.name,`<p class="studio-muted">${clean([scheduleText,modalityName(item),venue(item.room),name('teachers',item.teacher)].join(' · '))}</p>
-    <p class="studio-muted">${clean(projectPeriod(item))} · ${total}/${item.capacity} ${value?'lugares ocupados':'matriculados'}</p>
-    <div class="studio-tools">${controls}</div>${roster(item,value,start)}`,null);
+   const teacher = value ? sessionTeacher(item,value,start) : item.teacher;
+   const {dialog} = modal(item.name,`<p class="studio-muted">${clean([scheduleText,modalityName(item),venue(item.room),name('teachers',teacher)].join(' · '))}</p>
+    <p class="studio-muted">${value ? `${total}/${item.capacity} lugares ocupados` :
+     `${clean(projectPeriod(item))} · ${total}/${item.capacity} matriculados`}</p>
+    ${record?.substitute ? `<p class="studio-muted">Substituição confirmada · Titular: ${clean(name('teachers',item.teacher))}</p>` : ''}
+    ${record?.note ? `<p class="studio-note"><strong>Recado para a recepção</strong><br>${clean(record.note)}</p>` : ''}
+    ${record?.attendance ? `<p class="studio-muted">${record.attendance.filter(row=>row.status==='present').length} presentes ·
+     ${record.attendance.filter(row=>row.status==='absent').length} faltas</p>` : ''}
+    <div class="studio-tools">${controls}</div>${value?'<h3 class="studio-roster-heading">Alunos da aula</h3>':''}${roster(item,value,start)}`,null);
    dialog.addEventListener('click',event=>{
     const target = event.target.closest('[data-studio-action]');
     if (!target) return;
@@ -274,56 +340,166 @@ const studioDirectory = (() => {
     const targetId = target.dataset.studioId;
     dialog.close();
     if(action==='manage-class') details(id);
+    if(action==='assign-cover') assignCover(item,value,start);
     if(action==='edit-class') classForm(id);
     if(action==='enroll' || action==='trial') registration(id,action==='trial',value,start);
-    if(action==='remove-enrolled' || action==='remove-trial') {
-     const experimental = action==='remove-trial';
-     modal(experimental?'Cancelar experimental':'Remover matrícula',`<p>Confirme a retirada do aluno desta ${experimental?'aula experimental':'turma'}.</p>`,
-      experimental?'Cancelar experimental':'Remover matrícula',()=>{
-       const updated = experimental ? {...item,trials:item.trials.filter(entry=>entry.id!==targetId)} :
-        {...item,enrolled:item.enrolled.filter(entry=>entry!==targetId)};
-       return save('classes',updated);
-      },()=>details(id));
+    if(action==='trial-status') editTrial(item,targetId,()=>details(id,value,start));
+    if(action==='remove-enrolled') {
+     modal('Remover matrícula','<p>Confirme a retirada do aluno desta turma.</p>','Remover matrícula',
+      ()=>save('classes',{...item,enrolled:item.enrolled.filter(entry=>entry!==targetId)}),()=>details(id));
     }
    });
   }
 
-  function registration(id,experimental,value='',start='') {
+  function requestCover(item,value,start) {
+   const record = occurrence(item,value,start);
+   if (item.teacher!==teacherId || record.substitute || record.request?.status==='pending' ||
+       value<iso(new Date()) || !slotOn(item,value,start)) return;
+   modal('Pedir substituição',`<p class="studio-muted">${clean(item.name)} · ${fullDate(value)} · ${start}</p>
+    <div class="studio-fields">${selectField('suggested','Sugestão de substituto',teacherOptions(item.modality).filter(([id])=>id!==item.teacher),'','Sem sugestão')}
+    <label>Recado para a administração<input name="reason" maxlength="250"></label></div>`,'Enviar pedido',
+    values=>save('sessions',{...record,request:{status:'pending',suggested:values.suggested,reason:values.reason}}));
+  }
+
+  function assignCover(item,value,start) {
+   const slot = slotOn(item,value,start);
+   if (!slot || value<iso(new Date())) return;
+   const record = occurrence(item,value,start);
+   const pendingRequest = record.request?.status==='pending';
+   const eligible = teacherOptions(item.modality).filter(([id])=>id!==item.teacher);
+   const choices = record.substitute || pendingRequest ? [[item.teacher,'Manter professor titular'],...eligible] : eligible;
+   const initial = record.substitute || record.request?.suggested;
+   modal('Substituição da aula',`<p class="studio-muted">${clean(item.name)} · ${fullDate(value)} · ${start}</p>
+    ${pendingRequest ? `<p class="studio-note">${clean(record.request.reason || 'Pedido de substituição recebido.')}</p>` : ''}
+    ${selectField('teacher','Professor da aula *',choices,initial,'Selecione',true)}`,'Confirmar decisão',values=>{
+     if (!choices.some(([id])=>id===values.teacher)) return 'Selecione um professor habilitado.';
+     const substitute = values.teacher===item.teacher ? '' : values.teacher;
+     const conflict = state.classes.some(other=>inPeriod(other,value) && other.slots.some(entry=>
+      (other.id!==item.id || entry.start!==start) && entry.day===slot.day && entry.start<slot.end && slot.start<entry.end &&
+      sessionTeacher(other,value,entry.start)===values.teacher));
+     if (conflict) return 'Esse professor já tem outra aula nesse horário.';
+     const request = record.request && {...record.request,status:substitute?'approved':'declined'};
+     return save('sessions',{...record,substitute,request});
+    },()=>details(item.id,value,start));
+  }
+
+  function attendanceForm(item,value,start) {
+   const slot = slotOn(item,value,start);
+   if (!slot || sessionTeacher(item,value,start)!==teacherId) return;
+   const record = occurrence(item,value,start);
+   const editable = value<=iso(new Date());
+   const trials = item.trials.filter(row=>atSession(row,value,start) && trialStatus(row)!=='Cancelada');
+   const booked = cardBookings(item).filter(row=>atSession(row,value,start));
+   const expected = new Map([
+    ...booked.map(row=>[row.student,{student:row.student,kind:'Card'}]),
+    ...trials.map(row=>[row.student,{student:row.student,kind:'Experimental',trial:row.id}]),
+    ...item.enrolled.map(student=>[student,{student,kind:''}])
+   ]);
+   const previous = new Map((record.attendance || []).map(row=>[row.student,row]));
+   if (value<iso(new Date()) && record.attendance) {
+    expected.clear();
+    previous.forEach((row,student)=>expected.set(student,row));
+   }
+   const rows = [...expected.values()].sort((a,b)=>studentName(a.student).localeCompare(studentName(b.student),'pt-BR'));
+   const statusOf = row => {
+    const trial = trials.find(entry=>entry.id===row.trial);
+    if (trial && trialStatus(trial)==='Compareceu') return 'present';
+    if (trial && trialStatus(trial)==='Faltou') return 'absent';
+    return previous.get(row.student)?.status || 'pending';
+   };
+   const {form} = modal(`Chamada · ${item.name}`,`
+    <p class="studio-muted">${fullDate(value)} · ${start}–${slot.end} · ${clean(venue(item.room))}</p>
+    ${editable && rows.length ? '<div class="studio-tools"><button class="btn" type="button" data-mark-present>Marcar todos presentes</button></div>' : ''}
+    ${rows.length ? `<ul class="studio-roster studio-attendance">${rows.map((row,index)=>`<li><span><strong>${clean(studentName(row.student))}</strong>
+     ${row.kind?`<small>${row.kind}</small>`:''}</span>${editable ? `<label class="studio-attendance-toggle">
+     <input type="checkbox" role="switch" name="attendance-${index}" value="present"
+      aria-label="Presença de ${clean(studentName(row.student))}"${statusOf(row)==='present'?' checked':''}>
+     <span class="studio-attendance-track" aria-hidden="true"></span>
+     <span class="studio-attendance-off" aria-hidden="true">Faltou</span>
+     <span class="studio-attendance-on" aria-hidden="true">Presente</span>
+     </label>` : `<small>${attendanceLabel[statusOf(row)]}</small>`}</li>`).join('')}</ul>` : empty('Nenhum aluno nesta aula.')}
+    ${editable ? `<label class="studio-attendance-note">Recado para a recepção <textarea name="note" rows="2" maxlength="500">${clean(record.note || '')}</textarea></label>` : ''}`,
+    editable ? 'Salvar chamada' : null,values=>{
+     const attendance = rows.map((row,index)=>({...row,status:values[`attendance-${index}`]==='present'?'present':'absent'}));
+     const markedTrials = new Map(attendance.filter(row=>row.trial).map(row=>[row.trial,row.status]));
+     const classes = state.classes.map(other=>other.id===item.id ? {...other,trials:other.trials.map(trial=>{
+      const status = markedTrials.get(trial.id);
+      if (!status || trialStatus(trial)==='Cancelada') return trial;
+      return {...trial,status:status==='present'?'Compareceu':'Faltou'};
+     })} : other);
+     return save('sessions',{...record,attendance,note:values.note},{classes});
+    });
+   form.querySelector('[data-mark-present]')?.addEventListener('click',()=>{
+    for (const control of form.querySelectorAll('input[type="checkbox"]')) control.checked=true;
+   });
+  }
+
+  function editTrial(item,id,onClose) {
+   const trial = item?.trials.find(entry=>entry.id===id);
+   if (!trial || !pending(trial)) return;
+   const outcomes = trial.date>iso(new Date()) ? ['Cancelada'] : trialStatuses.slice(1);
+   modal('Registrar resultado da experimental',
+    `<p class="studio-muted">${clean(item.name)} · ${fullDate(trial.date)} · ${trial.start}</p>`+
+    selectField('status','Resultado *',outcomes.map(status=>[status,status]),'','Selecione',true),'Salvar resultado',values=>{
+     if (!outcomes.includes(values.status)) return 'Selecione um resultado.';
+     return save('classes',{...item,trials:item.trials.map(entry=>entry.id===id?{...entry,status:values.status}:entry)});
+    },onClose);
+  }
+
+  function registration(id,experimental,value='',start='',studentId='') {
    const item = find('classes',id);
-   if (!item || (experimental && item.type==='project')) return;
-   const candidates = students.filter(student=>!item.enrolled.includes(student.id));
-   if(!candidates.length) {
+   const eligible = studentId ? state.classes.filter(row=>row.type==='regular' && !row.enrolled.includes(studentId)) : [];
+   if (studentId && !eligible.length) return notify('Nenhuma turma regular disponível para este aluno.');
+   if (!studentId && (!item || (experimental && item.type==='project'))) return;
+   const candidates = studentId ? [] : students.filter(student=>!item.enrolled.includes(student.id));
+   if(!studentId && !candidates.length) {
     notify('Cadastre um aluno disponível no menu Alunos antes de fazer o vínculo.');
     details(id,value,start);
     return;
    }
-   const body = `<p class="studio-muted">${clean(item.name)}</p><div class="studio-fields">
-    ${selectField('student','Aluno *',optionsFor(candidates),'','Selecione',true)}
+   const body = `<p class="studio-muted">${clean(studentId ? studentName(studentId) : item.name)}</p><div class="studio-fields">
+    ${studentId ? selectField('classId','Turma *',eligible.sort(byName).map(row=>[row.id,`${row.name} · ${venue(row.room)}`]),'','Selecione',true) :
+     selectField('student','Aluno *',optionsFor(candidates),'','Selecione',true)}
     ${experimental ? field('date','Data da aula *',value || iso(new Date()),'date',`required min="${iso(new Date())}"`)+
      selectField('start','Horário *',[],start,'Selecione',true) : ''}</div>`;
-   const {form} = modal(experimental?'Agendar experimental':'Vincular aluno',body,'Salvar vínculo',values=>{
-    if(!candidates.some(student=>student.id===values.student)) return 'Selecione um aluno cadastrado.';
+   const selectedClass = form => item || eligible.find(row=>row.id===form.elements.classId.value);
+   const {form} = modal(experimental?'Agendar experimental':'Vincular aluno',body,experimental?'Agendar aula':'Salvar vínculo',(values,controls)=>{
+    const item = selectedClass(controls);
+    const student = studentId || values.student;
+    if(!item) return 'Selecione uma turma.';
+    if(!studentId && !candidates.some(row=>row.id===student)) return 'Selecione um aluno cadastrado.';
     if(experimental) {
      if(!date(values.date) || values.date<iso(new Date()) || !item.slots.some(slot=>slot.day===weekday(values.date) && slot.start===values.start)) return 'Escolha uma data e um horário da turma.';
-     if(item.trials.some(trial=>trial.student===values.student && trial.date===values.date && trial.start===values.start)) return 'O aluno já tem experimental neste horário.';
+     const slot = item.slots.find(row=>row.day===weekday(values.date) && row.start===values.start);
+     if(studentBusy(state.classes,student,values.date,slot)) return 'O aluno já tem uma aula neste horário.';
      if(occupied(item,values.date,values.start)>=item.capacity) return 'A aula está lotada.';
-     return save('classes',{...item,trials:[...item.trials,{id:uid(),...values}]});
+     const trial = {id:uid(),student,date:values.date,start:values.start};
+     return save('classes',{...item,trials:[...item.trials,trial]});
     }
-    const remainingTrials = item.trials.filter(trial=>trial.student!==values.student);
+    const remainingTrials = item.trials.map(trial=>trial.student===student && upcoming(trial) ? {...trial,status:'Cancelada'} : trial);
     const updated = {...item,enrolled:[...item.enrolled,values.student],trials:remainingTrials};
-    if(updated.enrolled.length>item.capacity || remainingTrials.some(trial=>trial.date>=iso(new Date()) &&
-      occupied(updated,trial.date,trial.start)>item.capacity)) return 'A matrícula ultrapassa a capacidade da turma em pelo menos uma aula.';
+    const futureCards = planDirectory.bookings().filter(booking=>booking.date>=iso(new Date()));
+    if (futureCards.some(booking=>booking.student===student && inPeriod(item,booking.date) && item.slots.some(slot=>{
+     if (slot.day!==weekday(booking.date)) return false;
+     const bookedSlot = find('classes',booking.classId)?.slots.find(row=>row.day===slot.day && row.start===booking.start);
+     return bookedSlot && slot.start<bookedSlot.end && bookedSlot.start<slot.end;
+    }))) return 'Cancele as reservas de card do aluno que coincidem com os horários desta turma antes de matricular.';
+    const reservations = [...remainingTrials.filter(upcoming),...futureCards.filter(booking=>booking.classId===item.id)];
+    if(updated.enrolled.length>item.capacity || reservations.some(entry=>
+      occupied(updated,entry.date,entry.start)>item.capacity)) return 'A matrícula ultrapassa a capacidade da turma em pelo menos uma aula.';
     return save('classes',updated);
-   },()=>details(id,value,start));
+   },studentId ? undefined : ()=>details(id,value,start));
    if(!experimental) return;
    function updateTimes(selected='') {
     const chosen=form.elements.date.value;
-    const times=date(chosen) ? schedule(item).filter(row=>row.day===weekday(chosen))
+    const item = selectedClass(form);
+    const times=item && date(chosen) ? schedule(item).filter(row=>row.day===weekday(chosen))
      .map(row=>[row.start,`${row.start}–${row.end} · ${occupied(item,chosen,row.start)}/${item.capacity} ocupados`]) : [];
     form.elements.start.innerHTML=`<option value="">${times.length?'Selecione':'Nenhuma aula neste dia'}</option>`+optionTags(times,selected);
     if(times.length===1) form.elements.start.value=times[0][0];
    }
    form.elements.date.addEventListener('change',()=>updateTimes());
+   form.elements.classId?.addEventListener('change',()=>updateTimes());
    updateTimes(start);
   }
 
@@ -332,14 +508,14 @@ const studioDirectory = (() => {
    return rows.length ? `<ul class="studio-list">${rows.map(row=>`<li><span><strong>${clean(row.name)}</strong>
     <small>${clean(meta(row))}</small></span>${button(collection,'Editar',row.id)}</li>`).join('')}</ul>` : empty('Nenhum cadastro ainda.');
   }
-  const visible = item => (!filters.unit || roomUnit(item.room)===filters.unit) &&
-   (!filters.room || item.room===filters.room) && (!filters.teacher || item.teacher===filters.teacher);
+  const visible = (item,teacher=item.teacher) => (!filters.unit || roomUnit(item.room)===filters.unit) &&
+   (!filters.room || item.room===filters.room) && (!filters.teacher || teacher===filters.teacher);
   const filterBar = () => `<div class="studio-filters">
     ${selectField('unit','Unidade',optionsFor(state.units),filters.unit,'Todas')}
     ${selectField('room','Sala',roomOptions(filters.unit),filters.room,'Todas')}
     ${selectField('teacher','Professor',teacherOptions(),filters.teacher,'Todos')}</div>`;
   function classList() {
-   const classes=state.classes.filter(visible).sort(byName);
+   const classes=state.classes.filter(item=>visible(item)).sort(byName);
    if (!classes.length) return empty(state.classes.length?'Nenhuma turma com esses filtros.':'Cadastre uma turma para montar a grade do estúdio.');
    return `<div class="studio-class-grid">${classes.map(item=>`<article class="studio-card studio-class">
     <div class="studio-class-heading"><h2>${clean(item.name)}</h2><span class="studio-tag ${item.type==='project'?'project':''}">${item.type==='project'?'Projeto':'Regular'}</span></div>
@@ -350,20 +526,34 @@ const studioDirectory = (() => {
     </article>`).join('')}</div>`;
   }
   function entries(day,value) {
-   return state.classes.filter(visible).flatMap(item=>(!value || inPeriod(item,value)) ?
-    item.slots.filter(slot=>slot.day===day).map(slot=>({item,slot})) : []).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
+   return state.classes.flatMap(item=>(!value || inPeriod(item,value)) ?
+    item.slots.filter(slot=>slot.day===day && visible(item,value?sessionTeacher(item,value,slot.start):item.teacher))
+     .map(slot=>({item,slot})) : []).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
   }
   function session({item,slot},value) {
    const used=occupied(item,value,slot.start);
-   const experimental=used-item.enrolled.length;
+   const experimental=headcount(item,value,slot.start);
+   const cards=used-item.enrolled.length-experimental;
    return `<button type="button" class="studio-session ${item.type==='project'?'project':''}"
     data-studio-action="session" data-studio-id="${clean(item.id)}" data-studio-date="${value}" data-studio-start="${slot.start}">
     <span class="studio-time">${slot.start}–${slot.end}${item.type==='project'?' · Projeto':''}</span>
     <strong>${clean(item.name)}</strong><small>${clean(venue(item.room))}</small>
-    <small>${clean(name('teachers',item.teacher))}</small>
+    <small>${clean(name('teachers',sessionTeacher(item,value,slot.start)))}</small>
     <span class="studio-occupancy${used>=item.capacity?' full':''}">${used}/${item.capacity} ocupados</span>
     ${experimental?`<small class="studio-experimental">${experimental} ${experimental===1?'experimental':'experimentais'}</small>`:''}
+    ${cards?`<small>${cards} ${cards===1?'reserva':'reservas'} de card</small>`:''}
     </button>`;
+  }
+
+  function dailyAgenda(value) {
+   const sessions = entries(weekday(value),value);
+   if (!sessions.length) return empty('Nenhuma aula para esta data com os filtros selecionados.');
+   const grouped = Map.groupBy(sessions,entry=>entry.slot.start);
+   return `<section class="studio-day studio-daily-agenda">
+    <h2>${weekdays[weekday(value)]}, ${fullDate(value)}</h2>
+    ${[...grouped].map(([start,rows])=>`<div class="studio-daily-row">
+     <h3>${start}</h3><div class="studio-list-sessions">${rows.map(entry=>session(entry,value)).join('')}</div>
+    </div>`).join('')}</section>`;
   }
 
   function week(view) {
@@ -393,6 +583,47 @@ const studioDirectory = (() => {
     <th>Dia</th><th>Horário</th><th>Turma</th><th>Unidade e sala</th><th>Professor</th><th>Vigência</th>
     </tr></thead><tbody>${rows.join('')}</tbody></table></div>` : empty('Nenhum horário encontrado.');
   }
+  function teacherAgenda() {
+   teacherDate ??= iso(new Date());
+   if (!find('teachers',teacherId)) teacherId = find('teachers','bella')?.id || state.teachers[0]?.id;
+   const value = teacherDate;
+   const sessions = state.classes.filter(item=>inPeriod(item,value)).flatMap(item=>item.slots
+    .filter(slot=>slot.day===weekday(value) && (item.teacher===teacherId || sessionTeacher(item,value,slot.start)===teacherId))
+    .map(slot=>({item,slot}))).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
+   return `<div class="studio-filters studio-teacher-filters">
+    ${selectField('teacher-profile','Professor de demonstração',teacherOptions(),teacherId,'')}
+    <label>Data<input id="studio-teacher-date" type="date" value="${value}"></label>
+    </div>${sessions.length?`<ul class="studio-card studio-teacher-list">${sessions.map(({item,slot})=>{
+     const record = occurrence(item,value,slot.start);
+     const assigned = sessionTeacher(item,value,slot.start)===teacherId;
+     const canRequest = assigned && item.teacher===teacherId && value>=iso(new Date()) && record.request?.status!=='pending';
+     const status = !assigned ? `Substituição confirmada · ${name('teachers',record.substitute)}` :
+      record.request?.status==='pending' ? 'Substituição aguardando administração' :
+      record.substitute ? 'Aula como substituto' : record.request?.status==='declined' ? 'Pedido encerrado · Professor titular mantido' : '';
+     const count = occupied(item,value,slot.start);
+     return `<li data-date="${value}" data-start="${slot.start}"><div class="studio-teacher-lesson">
+      <span class="studio-teacher-time">${slot.start}–${slot.end}</span><div>
+      <strong>${clean(item.name)}</strong>
+      <small>${clean(venue(item.room))} · ${count} ${count===1?'aluno':'alunos'} na aula</small>
+      ${status?`<small>${clean(status)}</small>`:''}</div></div><div class="studio-tools">
+      ${assigned?button('attendance',record.attendance || value>iso(new Date())?'Ver chamada':'Fazer chamada',item.id,true):''}
+      ${canRequest?button('request-cover','Pedir substituição',item.id):''}</div></li>`;
+    }).join('')}</ul>` : empty('Nenhuma aula para este professor na data selecionada.')}`;
+  }
+
+  function pendingCoverRequests() {
+   const requests = state.sessions.filter(record=>record.request?.status==='pending').filter(record=>{
+    const item = find('classes',record.classId);
+    return item && record.date>=iso(new Date()) && slotOn(item,record.date,record.start);
+   }).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+   return requests.length ? section('Pedidos de substituição',`<ul class="studio-list">${requests.map(record=>{
+    const item = find('classes',record.classId);
+    return `<li data-date="${record.date}" data-start="${record.start}"><span><strong>${clean(item.name)}</strong>
+     <small>${fullDate(record.date)} · ${record.start} · ${clean(name('teachers',item.teacher))}</small></span>
+     ${button('review-cover','Revisar pedido',item.id)}</li>`;
+   }).join('')}</ul>`) : '';
+  }
+
   function draw() {
    const [title,subtitle]=sections[route];
    let content;
@@ -416,27 +647,48 @@ const studioDirectory = (() => {
     actions=button('new-class','+ Nova turma','',true);
     content=filterBar()+classList()+(!state.rooms.length || !state.teachers.length || !state.modalities.length ?
      '<p class="studio-muted">Para começar, cadastre uma sala em <a href="#estrutura">Unidades e salas</a>, uma <a href="#modalidades">modalidade</a> e um <a href="#professores">professor vinculado</a>.</p>':'');
+   } else if(route==='minhas-aulas') {
+    content=teacherAgenda();
    } else if(route==='grade') {
     actions='<a class="btn studio-link" href="#turmas">Gerenciar turmas</a>';
     content=filterBar()+grade();
    } else {
-    agendaMonday ??= monday(iso(new Date()));
+    agendaDate ??= iso(new Date());
+    agendaMonday ??= monday(agendaDate);
     actions='<a class="btn studio-link" href="#grade">Ver grade</a>';
-    const view=agendaView ?? (typeof matchMedia==='function' && matchMedia('(max-width:760px)').matches?'list':'calendar');
-    const viewButton=(value,label)=>`<button type="button" class="btn" data-studio-action="view-${value}" aria-pressed="${value===view}">${label}</button>`;
-    content=filterBar()+`<div class="studio-weekbar"><strong>${fullDate(agendaMonday)} a ${fullDate(shift(agendaMonday,6))}</strong>
-     <div class="studio-tools">${button('week-prev','Semana anterior')}${button('week-today','Hoje')}${button('week-next','Próxima semana')}</div>
-     <div class="studio-tools studio-view" role="group" aria-label="Visualização da agenda">${viewButton('calendar','Semana')}${viewButton('list','Lista')}</div></div>`+week(view);
+    const daily = agendaView==='day';
+    const viewButton=(value,label)=>`<button type="button" class="btn" data-studio-action="view-${value}" aria-pressed="${value===agendaView}">${label}</button>`;
+    content=pendingCoverRequests()+filterBar()+`<div class="studio-weekbar">
+     ${daily ? `<label class="studio-agenda-date">Data<input id="studio-agenda-date" type="date" value="${agendaDate}"></label>` :
+      `<strong>${fullDate(agendaMonday)} a ${fullDate(shift(agendaMonday,6))}</strong>`}
+     <div class="studio-tools">${daily?button('day-prev','Dia anterior'):button('week-prev','Semana anterior')}
+      ${button('agenda-today','Hoje')}${daily?button('day-next','Próximo dia'):button('week-next','Próxima semana')}</div>
+     <div class="studio-tools studio-view" role="group" aria-label="Visualização da agenda">${viewButton('day','Dia')}${viewButton('calendar','Semana')}${viewButton('list','Lista semanal')}</div>
+    </div>`+(daily ? dailyAgenda(agendaDate) : week(agendaView));
    }
    root.innerHTML=`<div class="studio-page"><div class="studio-heading"><div><h1 class="page-title">${uiIcon(pageIcon)}<span>${title}</span></h1><p>${subtitle}</p></div><div class="studio-tools">${actions}</div></div>
     ${content}<p class="demo">Protótipo · Cadastros e agenda salvos neste navegador.</p></div>`;
    const filterControls=root.querySelector('.studio-filters');
    filterControls?.addEventListener('change',event=>{
     const field=event.target.name;
+    if (event.target.id==='studio-teacher-date' || field==='teacher-profile') {
+     if (field==='teacher-profile') teacherId=event.target.value;
+     else if (date(event.target.value)) teacherDate=event.target.value;
+     draw();
+     root.querySelector(field==='teacher-profile'?'[name="teacher-profile"]':'#studio-teacher-date')?.focus();
+     return;
+    }
     if(field==='unit') filters.room='';
     filters[field]=event.target.value;
     draw();
     root.querySelector(`.studio-filters select[name="${field}"]`)?.focus();
+   });
+   root.querySelector('#studio-agenda-date')?.addEventListener('change',event=>{
+    if (!date(event.target.value)) { event.target.value=agendaDate; return; }
+    agendaDate=event.target.value;
+    agendaMonday=monday(agendaDate);
+    draw();
+    root.querySelector('#studio-agenda-date').focus();
    });
    root.querySelector('.studio-page').addEventListener('click',event=>{
     const target=event.target.closest('[data-studio-action]');
@@ -447,20 +699,40 @@ const studioDirectory = (() => {
     if(action==='new-class') classForm();
     if(action==='class') details(id);
     if(action==='session') details(id,target.dataset.studioDate,target.dataset.studioStart);
-    if(action==='view-calendar' || action==='view-list') {
+    if (['attendance','request-cover','review-cover'].includes(action)) {
+     const row = target.closest('[data-date]');
+     const item = find('classes',id);
+     if (!row || !item) return;
+     const {date:value,start} = row.dataset;
+     if (action==='attendance') attendanceForm(item,value,start);
+     if (action==='request-cover') requestCover(item,value,start);
+     if (action==='review-cover') assignCover(item,value,start);
+    }
+    if(action.startsWith('view-')) {
      agendaView=action.slice(5);
      draw();
      root.querySelector(`[data-studio-action="${action}"]`)?.focus();
     }
-    if(action.startsWith('week-')) {
-     agendaMonday=action==='week-today'?monday(iso(new Date())):shift(agendaMonday,action==='week-prev'?-7:7);
+    if(action==='agenda-today' || action.startsWith('day-') || action.startsWith('week-')) {
+     if (action==='agenda-today') agendaDate=iso(new Date());
+     else if (action.startsWith('day-')) agendaDate=shift(agendaDate,action==='day-prev'?-1:1);
+     else agendaDate=shift(agendaDate,action==='week-prev'?-7:7);
+     agendaMonday=monday(agendaDate);
      draw();
      root.querySelector(`[data-studio-action="${action}"]`)?.focus();
     }
    });
   }
-  draw();
+  if (studentAction?.kind==='schedule') registration('',true,'','',studentAction.student);
+  else if (studentAction?.kind==='result') editTrial(find('classes',studentAction.classId),studentAction.trialId);
+  else draw();
  }
 
- return {render,hasRoute:route=>Object.hasOwn(sections,route)};
+ function studentClasses(student) {
+  return load().classes.filter(item=>item.enrolled.includes(student) || item.trials.some(trial=>trial.student===student))
+   .map(item=>({id:item.id,name:item.name,enrolled:item.enrolled.includes(student),
+    trials:item.trials.filter(trial=>trial.student===student).map(trial=>({...trial,status:trialStatus(trial)}))}));
+ }
+ return {render,studentClasses,cardSessions,hasRoute:route=>Object.hasOwn(sections,route),
+  studentAction:(notify,action)=>render(null,null,notify,null,action)};
 })();

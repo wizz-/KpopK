@@ -47,6 +47,7 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <script src="demo-data.js"></script>
 <script src="students.js"></script>
 <script src="studio.js"></script>
+<script src="plans.js"></script>
 <script>
 'use strict';
 for (const button of document.querySelectorAll('[data-ui-icon]')) {
@@ -55,7 +56,8 @@ for (const button of document.querySelectorAll('[data-ui-icon]')) {
 const sections = [
  ['alunos','users','Alunos'],['professores','contact-round','Professores'],['modalidades','layers','Modalidades'],['agenda','calendar-days','Agenda'],['grade','layout-grid','Grade'],
  ['turmas','layers','Turmas'],['estrutura','building-2','Unidades e salas'],
- ['dashboard','layout-dashboard','Dashboard'],['financeiro','wallet','Financeiro'],['administrativo','briefcase-business','Administrativo'],
+ ['minhas-aulas','calendar-days','Minhas aulas'],
+ ['dashboard','layout-dashboard','Dashboard'],['financeiro','wallet','Financeiro'],['planos','wallet','Planos'],['administrativo','briefcase-business','Administrativo'],
  ['orcamento','calculator','Orçamento'],['dre','file-spreadsheet','DRE'],['caixa','chart-no-axes-combined','Fluxo de Caixa'],
  ['custos','layers','Centro de Custos'],['pagar','arrow-up-right','Contas a Pagar'],['receber','arrow-down-left','Contas a Receber'],
  ['aprovacoes','list-checks','Aprovações'],['relatorios','chart-column','Relatórios'],['cadastros','contact-round','Cadastros']
@@ -193,6 +195,7 @@ function render() {
  $('#nav').innerHTML=sections.map(([id,icon,label])=>'<a href="#'+id+'" '+(route===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+uiIcon(icon)+'</span>'+label+(id==='aprovacoes'&&openCount?'<span class="nav-count">'+openCount+'</span>':'')+'</a>').join('');
  const [,pageIcon,label]=sections.find(([id])=>id===route);
  if (route==='alunos') { studentDirectory.render(main,notify); return; }
+ if (route==='planos') { planDirectory.render(main,notify); return; }
  if (studioDirectory.hasRoute(route)) { studioDirectory.render(main,route,notify,pageIcon); return; }
 
  const options=(list,value)=>list.map(([key,text])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+text+'</option>').join('');

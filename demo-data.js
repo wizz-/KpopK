@@ -5,11 +5,6 @@ const demoData = (() => {
  const key = name => isolated ? name+'-presentation' : name;
  const studentKey = key('kpopk-students-v1');
  const studioKey = key('kpopk-studio-v1');
- let startFilled = isolated;
- try {
-  startFilled ||= localStorage.getItem(studentKey)===null && localStorage.getItem(studioKey)===null;
- } catch { startFilled = true; }
- if (!startFilled) return {key};
  const now = new Date();
  const date = offset => {
   const value = new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset,12);
@@ -19,6 +14,7 @@ const demoData = (() => {
  const trialDay = (day+1)%7;
  const from = date(-day);
  const until = date(13-day);
+ const dailySlots = (start,end) => Array.from({length:7},(_,day)=>({day,start,end}));
  const student = (id,name,birth,status,interests) => ({
   id,name,birth,status,interests,phone:'(11) 90000-0000',
   email:id+'@example.com',consultant:'Equipe de recepção'
@@ -27,8 +23,17 @@ const demoData = (() => {
   student('demo-lia','Lia Aurora','2003-05-11','Matriculado',['K-pop']),
   student('demo-caio','Caio Horizonte','2001-09-18','Matriculado',['K-pop','Jazz Funk']),
   student('demo-maya','Maya Estelar','2005-04-09','Matriculado',['Jazz Funk']),
-  student('demo-nina','Nina Sol','2004-11-21','Em aula experimental',['K-pop']),
+  {...student('demo-nina','Nina Sol','2004-11-21','Em aula experimental',['K-pop']),
+   goal:'Aprender coreografias de K-pop em uma turma iniciante',availability:'À noite ou aos fins de semana',
+   contacts:[
+    {id:'demo-nina-prices',date:date(-2),channel:'WhatsApp',subject:'Tabela de preços e horários enviada',
+     notes:'Nina perguntou sobre turmas para quem nunca fez aula de dança.'},
+    {id:'demo-nina-confirmation',date:date(-1),channel:'WhatsApp',subject:'Confirmação da experimental',
+     notes:'Enviamos o endereço e as orientações para a primeira aula.',
+     nextAction:'Perguntar como foi a aula e oferecer as opções de matrícula.',followUp:date(2)}
+   ]},
   student('demo-noah','Noah Brisa','2003-08-15','Interessado',['Outra']),
+  student('demo-yuna','Yuna Flor','2002-10-13','Interessado',['Jazz Funk']),
   student('demo-iris','Íris Lua','2002-07-20','Matriculado',['K-pop']),
   {...student('demo-luca','Luca Vale','2013-06-12','Matriculado',['Outra']),
    phone:'',guardianName:'Marina Vale',guardianPhone:'(11) 90000-0001',guardianRelation:'Mãe'}
@@ -60,12 +65,51 @@ const demoData = (() => {
    {id:'canto-base',name:'Canto em grupo',modality:'canto',room:'som',teacher:'clara',capacity:8,type:'regular',
     slots:[{day:3,start:'17:00',end:'18:00'}],enrolled:['demo-luca'],trials:[]},
    {id:'showcase',name:'Projeto Showcase',modality:'kpop',room:'palco',teacher:'leo',capacity:12,type:'project',from,until,
-    slots:[{day:5,start:'15:00',end:'17:00'}],enrolled:['demo-iris'],trials:[]}
+    slots:[{day:5,start:'15:00',end:'17:00'}],enrolled:['demo-iris'],trials:[]},
+   {id:'demo-agenda-kpop',name:'K-pop Fundamentos',modality:'kpop',room:'espelho',teacher:'bella',capacity:10,type:'regular',
+    slots:dailySlots('10:00','11:00'),enrolled:['demo-lia','demo-caio'],
+    trials:[{id:'demo-agenda-trial',student:'demo-nina',date:date(0),start:'10:00'}]},
+   {id:'demo-agenda-jazz',name:'Jazz Funk Coreografia',modality:'jazz',room:'palco',teacher:'bella',capacity:12,type:'regular',
+    slots:dailySlots('14:00','15:00'),enrolled:['demo-maya'],trials:[]},
+   {id:'demo-agenda-hiphop',name:'Hip-hop Iniciante',modality:'hiphop',room:'espelho',teacher:'leo',capacity:12,type:'regular',
+    slots:dailySlots('19:30','20:30'),enrolled:['demo-iris'],trials:[]}
   ]
  };
- try {
-  if(localStorage.getItem(studentKey)===null) localStorage.setItem(studentKey,JSON.stringify(students));
-  if(localStorage.getItem(studioKey)===null) localStorage.setItem(studioKey,JSON.stringify(studio));
- } catch { /* Use the initial examples in memory if storage is unavailable. */ }
- return {key,students,studio};
+ function withExamples(saved,examples) {
+  const records = Array.isArray(saved) ? saved : [];
+  const ids = new Set(records.map(record=>record.id));
+  return [...records,...examples.filter(example=>!ids.has(example.id))];
+ }
+
+ function initialize(storageKey,merge) {
+  let raw;
+  let saved;
+  try {
+   raw = localStorage.getItem(storageKey);
+   saved = JSON.parse(raw);
+  } catch { /* Use the examples when saved data is unavailable. */ }
+  const data = merge(saved);
+  const serialized = JSON.stringify(data);
+  if (serialized!==raw) {
+   try { localStorage.setItem(storageKey,serialized); }
+   catch { /* Keep the merged data available in memory. */ }
+  }
+  return data;
+ }
+
+ const savedStudents = initialize(studentKey,saved=>withExamples(saved,students).map(record=>{
+  const example = students.find(student=>student.id===record.id);
+  if (!example?.contacts) return record;
+  return {...example,...record,contacts:withExamples(record.contacts,example.contacts)};
+ }));
+ const savedStudio = initialize(studioKey,saved=>{
+  const merged = {...saved};
+  for (const [collection,examples] of Object.entries(studio)) {
+   merged[collection] = withExamples(merged[collection],examples);
+  }
+  return merged;
+ });
+ const agendaExampleDate = savedStudio.classes.find(item=>item.id==='demo-agenda-kpop')
+  ?.trials.find(trial=>trial.id==='demo-agenda-trial')?.date;
+ return {key,students:savedStudents,studio:savedStudio,agendaExampleDate};
 })();

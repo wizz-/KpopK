@@ -21,6 +21,8 @@ const studentDirectory = (() => {
  };
  const digits = value => value.replace(/\D/g,'');
  const telephone = 'inputmode="tel" autocomplete="off"';
+ const channels = ['WhatsApp','Telefone','E-mail','Instagram','Presencial','Outro'];
+ const displayDate = value => value.split('-').reverse().join('/');
  const sections = [
   ['identificacao','Dados do aluno','Identificação e situação no estúdio.'],
   ['contato','Contato e endereço','Canais para falar com o aluno e dados de localização.'],
@@ -68,7 +70,7 @@ const studentDirectory = (() => {
      button.querySelector('strong').textContent = student.name;
      button.querySelector('small').textContent = student.interests?.join(', ') || student.phone || student.guardianPhone;
      button.querySelector('.student-status').textContent = student.status;
-     button.addEventListener('click',()=>editor(student));
+     button.addEventListener('click',()=>profile(student.id));
      results.append(button);
     }
    }
@@ -77,6 +79,105 @@ const studentDirectory = (() => {
    filter.addEventListener('change',refresh);
    refresh();
    if (moveFocus) root.querySelector('h1').focus();
+  }
+
+  function profile(id, focus = true) {
+   const student = stored().find(item=>item.id===id);
+   if (!student) return listing(true);
+   const classes = studioDirectory.studentClasses(id);
+   const trials = classes.flatMap(item=>item.trials.map(trial=>({...trial,classId:item.id,className:item.name})))
+    .sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+   const contacts = student.contacts || [];
+   const orderedContacts = [...contacts].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+   const memberships = classes.filter(item=>item.enrolled);
+   const contactText = [student.phone,student.email,student.guardianPhone && `Responsável: ${student.guardianPhone}`].filter(Boolean).join(' · ');
+   root.innerHTML = `<div class="students">
+    <button class="student-back" type="button">${uiIcon('arrow-left')} Voltar para alunos</button>
+    <div class="student-heading"><div><h1 class="page-title" tabindex="-1">${uiIcon('users')}<span>${clean(student.name)}</span></h1>
+    <p>${clean([student.status,contactText].filter(Boolean).join(' · '))}</p></div>
+    <button class="btn" type="button" id="edit-student">Editar cadastro</button></div>
+    <section class="student-card student-profile-card"><h2>Perfil de dança</h2>
+     <dl class="student-profile-data">
+     ${[['Interesses',student.interests?.join(', ')],['Objetivo',student.goal],['Disponibilidade',student.availability],
+      ['Consultor',student.consultant],['Matrículas',memberships.map(item=>item.name).join(', ')],['Observações',student.notes]]
+      .map(([label,value])=>`<div><dt>${label}</dt><dd>${clean(value || '—')}</dd></div>`).join('')}
+     </dl></section>
+    <section class="student-card student-profile-card" id="student-plans"></section>
+    <section class="student-card student-profile-card">
+     <div class="student-profile-heading"><h2>Aulas experimentais</h2><button class="btn primary" type="button" id="schedule-trial">Agendar experimental</button></div>
+     ${trials.length ? `<ul class="student-history">${trials.map(trial=>`<li><div><strong>${clean(trial.className)}</strong>
+      <small>${displayDate(trial.date)} · ${clean(trial.start)} · ${clean(trial.status)}</small></div>
+      ${trial.status==='Agendada' ? `<button class="btn" type="button" data-trial="${clean(trial.id)}">Registrar resultado</button>` : ''}</li>`).join('')}</ul>` :
+      '<p class="muted">Nenhuma aula experimental registrada.</p>'}
+    </section>
+    <section class="student-card student-profile-card">
+     <div class="student-profile-heading"><h2>Histórico de contatos</h2><button class="btn" type="button" id="new-contact" aria-expanded="false" aria-controls="contact-form">Registrar contato</button></div>
+     <form id="contact-form" hidden>
+      <div class="student-fields">
+       <label>Data do contato *<input name="date" type="date" required max="${today()}" value="${today()}"></label>
+       <label>Canal *<select name="channel" required><option value="">Selecione</option>${channels.map(channel=>`<option>${channel}</option>`).join('')}</select></label>
+       <label class="student-wide">Assunto ou material enviado *<input name="subject" required maxlength="150" placeholder="Tabela de preços, confirmação da aula..."></label>
+       <label class="student-wide">Resumo do contato<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+       <label>Próxima ação<input name="nextAction" maxlength="150" placeholder="Perguntar se quer se matricular"></label>
+       <label>Data do retorno<input name="followUp" type="date"></label>
+      </div>
+      <div class="student-profile-heading"><button class="btn primary" type="submit">Salvar contato</button></div>
+     </form>
+     ${orderedContacts.length ? `<ul class="student-history">${orderedContacts.map(contact=>`<li><div>
+      <strong>${clean(contact.subject)}</strong><small>${displayDate(contact.date)} · ${clean(contact.channel)}</small>
+      ${contact.notes ? `<p>${clean(contact.notes)}</p>` : ''}
+      ${contact.nextAction ? `<p><strong>${contact.completed?'Retorno concluído':'Próxima ação'}</strong> ${clean(contact.nextAction)}
+       ${contact.followUp ? `· ${displayDate(contact.followUp)}` : ''}</p>` : ''}</div>
+      ${contact.nextAction && !contact.completed ? `<button class="btn" type="button" data-follow-up="${clean(contact.id)}">Concluir retorno</button>` : ''}
+     </li>`).join('')}</ul>` : '<p class="muted">Nenhum contato registrado.</p>'}
+    </section><p class="demo">Protótipo · Dados salvos neste navegador. Use dados fictícios.</p></div>`;
+
+   planDirectory.renderStudent(root.querySelector('#student-plans'),student,notify,()=>profile(id,false));
+
+   function saveContacts(update,message) {
+    const updated = stored().map(item=>item.id===id ? {...item,contacts:update(item.contacts || [])} : item);
+    try { localStorage.setItem(key,JSON.stringify(updated)); }
+    catch { notify('Não foi possível salvar neste navegador.'); return; }
+    profile(id,false);
+    root.querySelector('#new-contact').focus({preventScroll:true});
+    notify(message);
+   }
+   root.querySelector('.student-back').addEventListener('click',()=>listing(true));
+   root.querySelector('#edit-student').addEventListener('click',()=>editor(student));
+   const schedule = root.querySelector('#schedule-trial');
+   schedule.addEventListener('click',()=>studioDirectory.studentAction(notify,{
+    kind:'schedule',student:id,refresh:()=>profile(id,false)
+   }));
+   root.querySelectorAll('[data-trial]').forEach(button=>button.addEventListener('click',()=>{
+    const trial = trials.find(item=>item.id===button.dataset.trial);
+    studioDirectory.studentAction(notify,{kind:'result',classId:trial.classId,trialId:trial.id,refresh:()=>profile(id,false)});
+   }));
+   const contactForm = root.querySelector('#contact-form');
+   const newContact = root.querySelector('#new-contact');
+   newContact.addEventListener('click',()=>{
+    contactForm.hidden = !contactForm.hidden;
+    newContact.setAttribute('aria-expanded',String(!contactForm.hidden));
+    if (!contactForm.hidden) contactForm.elements.date.focus();
+   });
+   contactForm.addEventListener('input',event=>event.target.setCustomValidity(''));
+   contactForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    const values = Object.fromEntries([...new FormData(contactForm)].map(([name,value])=>[name,value.trim()]));
+    if (!values.subject || (values.followUp && !values.nextAction)) {
+     const field = contactForm.elements[values.subject?'nextAction':'subject'];
+     field.setCustomValidity(values.subject?'Informe a próxima ação.':'Informe o assunto do contato.');
+     field.reportValidity();
+     return;
+    }
+    saveContacts(items=>[...items,{...values,id:crypto.randomUUID?.() ?? String(Date.now())}],'Contato registrado.');
+   });
+   root.querySelectorAll('[data-follow-up]').forEach(button=>button.addEventListener('click',()=>{
+    saveContacts(items=>items.map(contact=>contact.id===button.dataset.followUp ? {...contact,completed:true} : contact),'Retorno concluído.');
+   }));
+   if (focus) {
+    window.scrollTo(0,0);
+    root.querySelector('h1').focus();
+   }
   }
 
   function editor(student = {}) {
@@ -118,6 +219,7 @@ const studentDirectory = (() => {
      input('teacher','Professor','text','maxlength="150"')+input('referral','Indicação','text','maxlength="150"'))}
     <div class="student-actions">
      <button class="btn" id="cancel-student" type="button">Cancelar</button>
+     ${student.id?'':'<button class="btn" type="submit" value="schedule">Salvar e agendar experimental</button>'}
      <button class="btn primary" type="submit">Salvar cadastro</button>
     </div>
     </form></div>`;
@@ -168,15 +270,17 @@ const studentDirectory = (() => {
      return invalid(values.emergencyName?'emergencyPhone':'emergencyName','Informe o nome e o telefone do contato de emergência.');
     }
     const all = stored();
-    const record = {...values,interests,id:student.id || (crypto.randomUUID?.() ?? String(Date.now()))};
+    const current = all.find(item=>item.id===student.id);
+    const record = {...current,...values,interests,id:student.id || (crypto.randomUUID?.() ?? String(Date.now()))};
     const updated = student.id ? all.map(item=>item.id===record.id?record:item) : [...all,record];
     try { localStorage.setItem(key,JSON.stringify(updated)); }
     catch { notify('Não foi possível salvar neste navegador.'); return; }
-    listing(true);
-    window.scrollTo(0,0);
+    profile(record.id);
     notify(student.id ? 'Cadastro atualizado.' : 'Aluno cadastrado.');
+    if (event.submitter?.value==='schedule') root.querySelector('#schedule-trial').click();
    });
    function cancel() {
+    if (student.id) return profile(student.id);
     listing(true);
     window.scrollTo(0,0);
    }
