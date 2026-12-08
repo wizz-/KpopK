@@ -424,7 +424,14 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    });
  }
 
- function newContract(model,finish,notify,online=false) {
+ function chooseContract(finish,notify,studentId) {
+  const models = load().models.filter(model=>model.active);
+  if (!models.length) return dialog('Gerar contrato','<p>Cadastre um modelo ativo para continuar.</p>');
+  dialog('Escolher modelo de contrato',select('model','Modelo',models),'Continuar',data=>{
+   newContract(models.find(model=>model.id===data.get('model')),finish,notify,false,studentId);
+  });
+ }
+ function newContract(model,finish,notify,online=false,studentId) {
   const students = studentDirectory.list();
   const guards = studentDirectory.guardians(students);
   const projects = studioDirectory.classes().filter(item=>item.type==='project' && (!model.classes.length || model.classes.includes(item.id)));
@@ -433,7 +440,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   if (!allowed.length) return dialog('Gerar contrato','<p>Nenhuma forma de pagamento disponível neste canal.</p>');
   const popup = dialog(online?'Contratar plano':'Gerar contrato',
    `<p><strong>${html(model.name)}</strong> · ${money(model.price)}</p>`+
-   select('student','Aluno',students)+input('signer','Nome de quem vai assinar')+
+   select('student','Aluno',students,studentId)+input('signer','Nome de quem vai assinar')+
    (project?select('project','Turma do projeto',projects):'')+
    input('start','Início da vigência',today(),'date')+
    (project?input('end','Fim da vigência','','date'):'')+
@@ -472,6 +479,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    const student = students.find(item=>item.id===form.elements.student.value);
    form.elements.signer.value = guards.find(item=>item.id===student?.guardianId)?.name || student?.name || '';
   };
+  if (studentId) form.elements.student.onchange();
   if (project) form.elements.project.onchange = ()=>{
    const item = projects.find(entry=>entry.id===form.elements.project.value);
    form.elements.start.value = item?.from || '';
@@ -580,27 +588,33 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
      <p class="commerce-terms">${html(model.terms)}</p>${available?button('online-new','Contratar',model.id,true):'<p>Este plano não tem Pix ou crédito disponível para contratação online.</p>'}`):
      section('Plano indisponível','<p>Este modelo não está disponível para contratação online.</p>'));
   } else {
-   root.innerHTML = heading('Contratos','Configure os modelos e acompanhe os contratos de alunos.',button('model-new','Novo modelo','',true))+
+   const models = flow==='modelos';
+   root.innerHTML = heading('Contratos','',models?button('model-new','Novo modelo','',true):button('choose-contract','Gerar contrato','',true))+
+    sectionLinks([['#contratos','Contratos de alunos'],['#contratos/modelos','Modelos']],models?1:0)+
+    (models?
     section('Modelos de contrato',table(['Modelo','Tipo','Frequência','Validade','Valor','Venda','Ações'],state.models.map(model=>[
      html(model.name),html(model.type),`${model.weekly} / semana`,`${model.months} mês(es)`,money(model.price),
      model.active?(model.online?'Recepção e online':'Recepção'):'Inativo',
      button('model-preview','Ver cláusulas',model.id)+' '+button('model-edit','Editar',model.id)+' '+(model.active?button('contract-new','Gerar contrato',model.id):'')+
       ' '+(model.active && model.online?button('sale-link','Copiar link de venda',model.id):'')
-    ])))+section('Contratos de alunos',`<div class="section-tools">
-     <label>Modelo <select data-model-filter><option value="">Todos</option>${options(state.models,modelFilter)}</select></label>
+    ]))) : section('Contratos de alunos',`<div class="section-tools">
+     <label>Buscar aluno <input type="search" data-contract-name></label><label>Modelo <select data-model-filter><option value="">Todos</option>${options(state.models,modelFilter)}</select></label>
      <label>Situação <select data-status-filter><option value="">Todas</option>${options(choices(['Aguardando assinatura','A iniciar','Ativo','Encerrado']),statusFilter)}</select></label>
-     </div><div data-contract-list></div>`);
+     </div><div data-contract-list></div>`));
    const modelSelect = root.querySelector('[data-model-filter]');
    const statusSelect = root.querySelector('[data-status-filter]');
    const list = root.querySelector('[data-contract-list]');
+   const query = root.querySelector('[data-contract-name]');
    function filterContracts() {
     modelFilter = modelSelect.value;
     statusFilter = statusSelect.value;
     list.innerHTML = contractsTable(state.contracts.filter(item=>
-     (!modelFilter || item.model.id===modelFilter) && (!statusFilter || contractStatus(item)===statusFilter)),true);
+     normalize(item.studentName || '').includes(normalize(query.value)) && (!modelFilter || item.model.id===modelFilter) && (!statusFilter || contractStatus(item)===statusFilter)),true);
    }
-   modelSelect.onchange = statusSelect.onchange = filterContracts;
-   filterContracts();
+   if (query) {
+    query.oninput = modelSelect.onchange = statusSelect.onchange = filterContracts;
+    filterContracts();
+   }
   }
   for (const area of root.children) area.addEventListener('click',event=>{
    const control = event.target.closest('[data-commerce]');
@@ -611,6 +625,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    const contract = state.contracts.find(entry=>entry.id===item);
    if (action==='product-new' || action==='product-edit') editProduct(product,finish);
    if (action==='product-stock') replenish(product,finish);
+   if (action==='choose-contract') chooseContract(finish,notify);
    if (action==='sales-today') { salesDate=''; refresh(); root.querySelector('[data-sales-date]').focus(); }
    if (action==='sale-new') newSale((next,message)=>{salesDate='';finish(next,message);});
    if (action==='sale-cancel') cancelSale(state.sales.find(entry=>entry.id===item),finish);
@@ -630,12 +645,13 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const state = load();
   const finish = (next,message)=>{store(next);refresh();refreshMenu();notify(message);};
   const contracts = state.contracts.filter(item=>item.student===student.id);
-  root.innerHTML = `<h2>Contratos</h2>${contractsTable(contracts,false)}
+  root.innerHTML = `<div class="section-tools"><h2>Contratos</h2>${button('choose-contract','Gerar contrato')}</div>${contractsTable(contracts,false)}
    <div class="section-tools"><h2>Compras de produtos</h2>${button('sale-new','Registrar venda')}</div>
    ${salesTable(state.sales.filter(item=>item.student===student.id),false)}`;
   for (const control of root.querySelectorAll('[data-commerce]')) control.onclick = ()=>{
    const {commerce:action,item} = control.dataset;
    const contract = contracts.find(entry=>entry.id===item);
+   if (action==='choose-contract') chooseContract(finish,notify,student.id);
    if (action==='sale-new') newSale(finish,student.id);
    if (action==='signature-link') copyLink('assinar',item,notify);
    if (action==='contract-view') dialog('Contrato do aluno',contractBody(contract));
