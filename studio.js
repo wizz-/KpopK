@@ -735,6 +735,6 @@ const studioDirectory = (() => {
    .map(item=>({id:item.id,name:item.name,enrolled:item.enrolled.includes(student),
     trials:item.trials.filter(trial=>trial.student===student).map(trial=>({...trial,status:trialStatus(trial)}))}));
  }
- return {render,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
+ return {render,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
   studentAction:(notify,action)=>render(null,null,notify,null,action)};
 })();

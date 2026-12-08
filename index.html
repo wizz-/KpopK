@@ -60,7 +60,7 @@ for (const button of document.querySelectorAll('[data-ui-icon]')) {
  button.innerHTML = uiIcon(button.dataset.uiIcon);
 }
 const studioSections = [
- ['agenda','calendar-days','Agenda'],['alunos','users','Alunos'],['minhas-aulas','calendar-days','Minhas aulas'],
+ ['agenda','calendar-days','Agenda'],['alunos','users','Alunos'],['atendimento','contact-round','Atendimento'],['minhas-aulas','calendar-days','Minhas aulas'],
  ['produtos','layers','Vendas e estoque'],['contratos','file-text','Contratos'],['planos','wallet','Planos'],
  ['area-do-aluno','users','Área do aluno'],
  ['turmas','layers','Turmas'],['grade','layout-grid','Grade'],['professores','contact-round','Professores'],
@@ -225,6 +225,7 @@ function render() {
  const m=metrics();
  renderNav();
  const [,pageIcon,label]=sections.find(([id])=>id===route);
+ if (route==='atendimento') { studentDirectory.attendance(main,notify); return; }
  if (route==='alunos') { studentDirectory.render(main,notify); return; }
  if (route==='planos') { planDirectory.render(main,notify); return; }
  if (route==='contratos' || route==='produtos') { commerce.render(main,route,notify,render,pageIcon); return; }

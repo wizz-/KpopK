@@ -365,5 +365,82 @@ const studentDirectory = (() => {
   if (id) profile(id);
   else listing();
  }
- return {render,list:stored,guardians};
+ function attendance(root,notify) {
+  const trialsView=location.hash.split('/')[1]==='experimentais';
+  const students=stored();
+  const units=studioDirectory.units();
+  const rooms=studioDirectory.rooms();
+  const classes=studioDirectory.classes();
+  const options=items=>items.map(item=>`<option value="${clean(item.id)}">${clean(item.name)}</option>`).join('');
+  const title=trialsView?'Experimentais':'Retornos';
+  const contacts=students.flatMap(student=>(student.contacts || []).filter(c=>c.nextAction && !c.completed).map(contact=>({student,contact})))
+   .sort((a,b)=>(a.contact.followUp || '9999').localeCompare(b.contact.followUp || '9999'));
+  const owners=[...new Set(students.map(s=>s.consultant).filter(Boolean))].sort().map(name=>({id:name,name}));
+  const trials=classes.flatMap(item=>item.trials.map(trial=>({item,trial})))
+   .sort((a,b)=>(a.trial.date+a.trial.start).localeCompare(b.trial.date+b.trial.start));
+  const trialStatuses=['Agendada','Compareceu','Faltou','Cancelada'];
+  root.innerHTML=`<div class="students"><h1 class="page-title">${uiIcon('contact-round')}Atendimento</h1>
+   ${sectionLinks([['#atendimento','Retornos'],['#atendimento/experimentais','Experimentais']],trialsView?1:0)}
+   <section class="student-card"><h2>${title}</h2>
+   ${trialsView?`<div class="section-tools"><label>Unidade <select name="unit"><option value="">Todas</option>${options(units)}</select></label>
+    <label>Data <input type="date" name="date"></label><label>Situação <select name="status"><option value="">Todas</option>${trialStatuses.map(x=>`<option>${x}</option>`).join('')}</select></label></div>
+    <form class="section-tools" id="trial-book"><label>Aluno <select required name="student"><option value="">Selecione</option>${options(students)}</select></label><button class="btn primary">Agendar experimental</button></form>`:
+    `<div class="section-tools"><label>Responsável pelo retorno <select name="consultant"><option value="">Todos</option>${options(owners)}</select></label></div>`}
+   <ul class="student-history" data-results></ul></section></div>`;
+  const results=root.querySelector('[data-results]');
+  function list() {
+   const value=name=>root.querySelector('[name="'+name+'"]').value;
+   const row=(student,detail,actions)=>`<li><div><strong>${clean(student?.name || 'Aluno')}</strong><p>${clean(detail)}</p></div><div class="section-tools">${actions}</div></li>`;
+   const link=(id,tab,label)=>`<a class="btn" href="#alunos/${encodeURIComponent(id)}/${tab}">${label}</a>`;
+   const entries=trialsView?trials.map(({item,trial},i)=>{
+    const unit=rooms.find(r=>r.id===item.room)?.unit;
+    const status=trial.status || 'Agendada';
+    if ((value('unit') && value('unit')!==unit) || (value('date') && value('date')!==trial.date) || (value('status') && value('status')!==status)) return '';
+    const detail=[displayDate(trial.date),trial.start,item.name,units.find(u=>u.id===unit)?.name,status].filter(Boolean).join(' · ');
+    return row(students.find(s=>s.id===trial.student),detail,link(trial.student,'aulas','Abrir ficha')+
+     (status==='Agendada'?`<button class="btn" data-result="${i}">Registrar resultado</button>`:''));
+   }):contacts.map(({student,contact},i)=>{
+    const assigned={id:student.consultant,name:student.consultant};
+    if (value('consultant') && assigned.id!==value('consultant')) return '';
+    const due=contact.followUp;
+    const when=!due?'Sem data':(due<today()?'Atrasado':due===today()?'Hoje':'Próximo')+' · '+displayDate(due);
+    return row(student,[when,assigned.name,contact.nextAction].filter(Boolean).join(' · '),
+     link(student.id,'atendimento/contato','Registrar contato')+`<button class="btn" data-done="${i}">Concluir retorno</button>`);
+   });
+   results.innerHTML=entries.join('') || '<li>Nenhum registro para esta seleção.</li>';
+  }
+  function refresh() {
+   const filters=[...root.querySelectorAll('.section-tools:not(form) [name]')].map(field=>[field.name,field.value]);
+   attendance(root,notify);
+   for (const [name,value] of filters) root.querySelector('[name="'+name+'"]').value=value;
+   root.querySelector('.section-tools [name]')?.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  root.querySelectorAll('.section-tools:not(form) [name]').forEach(field=>field.onchange=list);
+  const book=root.querySelector('#trial-book');
+  if (book) book.onsubmit=event=>{
+   event.preventDefault();
+   studioDirectory.studentAction(notify,{kind:'schedule',student:book.elements.student.value,refresh});
+  };
+  results.onclick=event=>{
+   const target=event.target.closest('button');
+   if (!target) return;
+   if (target.dataset.result!==undefined) {
+    const {item,trial}=trials[Number(target.dataset.result)];
+    studioDirectory.studentAction(notify,{kind:'result',classId:item.id,trialId:trial.id,refresh});
+   } else if (target.dataset.done!==undefined) {
+    const {student,contact}=contacts[Number(target.dataset.done)];
+    const records=stored();
+    const current=records.find(s=>s.id===student.id)?.contacts?.find(c=>c.id===contact.id);
+    if (current) {
+     current.completed=true;
+     try { localStorage.setItem(key,JSON.stringify(records)); }
+     catch { return notify('Não foi possível salvar o retorno.'); }
+    }
+    refresh();
+    notify('Retorno concluído.');
+   }
+  };
+  list();
+ }
+ return {render,attendance,list:stored,guardians};
 })();
