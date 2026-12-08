@@ -49,6 +49,7 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="icons.js"></script>
 <script src="demo-data.js"></script>
+<script src="staff.js"></script>
 <script src="students.js"></script>
 <script src="studio.js"></script>
 <script src="plans.js"></script>
@@ -63,7 +64,7 @@ const studioSections = [
  ['agenda','calendar-days','Agenda'],['alunos','users','Alunos'],['atendimento','contact-round','Atendimento'],['minhas-aulas','calendar-days','Minhas aulas'],
  ['produtos','layers','Vendas e estoque'],['contratos','file-text','Contratos'],['planos','wallet','Planos'],
  ['area-do-aluno','users','Área do aluno'],
- ['turmas','layers','Turmas'],['grade','layout-grid','Grade'],['professores','contact-round','Professores'],
+ ['turmas','layers','Turmas'],['grade','layout-grid','Grade'],['professores','contact-round','Professores'],['equipe','users','Equipe'],
  ['modalidades','layers','Modalidades'],['estrutura','building-2','Unidades e salas']
 ];
 const otherSections = [
@@ -225,6 +226,7 @@ function render() {
  const m=metrics();
  renderNav();
  const [,pageIcon,label]=sections.find(([id])=>id===route);
+ if (route==='equipe') { staffDirectory.render(main,notify); return; }
  if (route==='atendimento') { studentDirectory.attendance(main,notify); return; }
  if (route==='alunos') { studentDirectory.render(main,notify); return; }
  if (route==='planos') { planDirectory.render(main,notify); return; }

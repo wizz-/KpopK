@@ -32,7 +32,7 @@ const demoData = (() => {
    contacts:[
     {id:'demo-nina-prices',date:date(-2),channel:'WhatsApp',subject:'Tabela de preços e horários enviada',
      notes:'Nina perguntou sobre turmas para quem nunca fez aula de dança.'},
-    {id:'demo-nina-confirmation',date:date(-1),channel:'WhatsApp',subject:'Confirmação da experimental',
+    {id:'demo-nina-confirmation',staffId:'demo-staff-bia',staffName:'Beatriz Lima',date:date(-1),channel:'WhatsApp',subject:'Confirmação da experimental',
      notes:'Enviamos o endereço e as orientações para a primeira aula.',
      nextAction:'Perguntar como foi a aula e oferecer as opções de matrícula.',followUp:date(2)}
    ]},

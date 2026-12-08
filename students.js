@@ -92,6 +92,8 @@ const studentDirectory = (() => {
   function profile(id, focus = true) {
    const student = stored().find(item=>item.id===id);
    if (!student) { history.replaceState(null,'','#alunos'); return listing(true); }
+   const team = staffDirectory.list();
+   const consultant=team.find(member=>member.id===student.consultantId);
    const classes = studioDirectory.studentClasses(id);
    const trials = classes.flatMap(item=>item.trials.map(trial=>({...trial,classId:item.id,className:item.name})))
     .sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
@@ -113,7 +115,7 @@ const studentDirectory = (() => {
     <section data-pane="resumo" class="student-card student-profile-card"><h2>Perfil de dança</h2>
      <dl class="student-profile-data">
      ${[['Responsável',student.guardianName],['Próxima experimental',nextTrial && displayDate(nextTrial.date)+' · '+nextTrial.start+' · '+nextTrial.className],['Interesses',student.interests?.join(', ')],['Objetivo',student.goal],['Disponibilidade',student.availability],
-      ['Consultor',student.consultant],['Matrículas',memberships.map(item=>item.name).join(', ')],['Observações',student.notes]]
+      ['Consultor',consultant?.name || student.consultant],['Matrículas',memberships.map(item=>item.name).join(', ')],['Observações',student.notes]]
       .map(([label,value])=>`<div><dt>${label}</dt><dd>${clean(value || '—')}</dd></div>`).join('')}
      </dl></section>
     <section class="student-card student-profile-card" data-pane="planos" id="student-plans"></section>
@@ -131,6 +133,7 @@ const studentDirectory = (() => {
      <form id="contact-form" hidden>
       <div class="student-fields">
        <label>Data do contato *<input name="date" type="date" required max="${today()}" value="${today()}"></label>
+       <label>Atendido por *<select name="staffId" required><option value="">Selecione</option>${staffDirectory.options(team,consultant?.active?consultant.id:'')}</select></label>
        <label>Canal *<select name="channel" required><option value="">Selecione</option>${channels.map(channel=>`<option>${channel}</option>`).join('')}</select></label>
        <label class="student-wide">Assunto ou material enviado *<input name="subject" required maxlength="150" placeholder="Tabela de preços, confirmação da aula..."></label>
        <label class="student-wide">Resumo do contato<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
@@ -140,7 +143,7 @@ const studentDirectory = (() => {
       <div class="student-profile-heading"><button class="btn primary" type="submit">Salvar contato</button></div>
      </form>
      ${orderedContacts.length ? `<ul class="student-history">${orderedContacts.map(contact=>`<li><div>
-      <strong>${clean(contact.subject)}</strong><small>${displayDate(contact.date)} · ${clean(contact.channel)}</small>
+      <strong>${clean(contact.subject)}</strong><small>${displayDate(contact.date)} · ${clean(contact.channel)}${contact.staffId ? ` · Atendido por ${clean(team.find(member=>member.id===contact.staffId)?.name || contact.staffName)}` : ''}</small>
       ${contact.notes ? `<p>${clean(contact.notes)}</p>` : ''}
       ${contact.nextAction ? `<p><strong>${contact.completed?'Retorno concluído':'Próxima ação'}</strong> ${clean(contact.nextAction)}
        ${contact.followUp ? `· ${displayDate(contact.followUp)}` : ''}</p>` : ''}</div>
@@ -190,7 +193,9 @@ const studentDirectory = (() => {
      field.reportValidity();
      return;
     }
-    saveContacts(items=>[...items,{...values,id:crypto.randomUUID?.() ?? String(Date.now())}],'Contato registrado.');
+    const member=staffDirectory.list().find(item=>item.active && item.id===values.staffId);
+    if (!member) return notify('Selecione um integrante ativo da equipe.');
+    saveContacts(items=>[...items,{...values,staffName:member.name,id:crypto.randomUUID?.() ?? String(Date.now())}],'Contato registrado.');
    });
    root.querySelectorAll('[data-follow-up]').forEach(button=>button.addEventListener('click',()=>{
     saveContacts(items=>items.map(contact=>contact.id===button.dataset.followUp ? {...contact,completed:true} : contact),'Retorno concluído.');
@@ -249,7 +254,9 @@ const studentDirectory = (() => {
      choice('discovery','Como conheceu o estúdio',['Instagram / TikTok','Indicação','Evento','Pesquisa na internet','Outro'])+
      input('goal','Objetivo principal','text','maxlength="150"')+input('availability','Disponibilidade','text','placeholder="Ex.: noites e sábados" maxlength="150"')+
      '<label class="student-wide">Observações<textarea name="notes" rows="3" maxlength="1000"></textarea></label>')}
-    ${card(4,input('consultant','Consultor *','text','required maxlength="150"')+
+    ${card(4, `<label>Consultor *<select name="consultantId" required><option value="">Selecione</option>
+      ${!student.consultantId && student.consultant?`<option value="legacy" selected>${clean(student.consultant)} (cadastro anterior)</option>`:''}
+      ${staffDirectory.options(staffDirectory.list(),student.consultantId)}</select></label>`+
      input('teacher','Professor','text','maxlength="150"')+input('referral','Indicação','text','maxlength="150"'))}
     <div class="student-actions">
      <button class="btn" id="cancel-student" type="button">Cancelar</button>
@@ -265,6 +272,7 @@ const studentDirectory = (() => {
     if (control.type==='checkbox') control.checked = student.interests?.includes(control.value) || false;
     else if (student[control.name] !== undefined) control.value = student[control.name];
    }
+   if (!student.consultantId && student.consultant) fields.consultantId.value='legacy';
    const guardianSearch = root.querySelector('#guardian-search');
    function showGuardians(selected = fields.guardianId.value) {
     const query = guardianSearch.value.trim();
@@ -314,7 +322,12 @@ const studentDirectory = (() => {
      fields[name].reportValidity();
     }
     if (!values.name) return invalid('name','Informe o nome do aluno.');
-    if (!values.consultant) return invalid('consultant','Informe o consultor.');
+    const consultant=staffDirectory.list().find(member=>member.id===values.consultantId && (member.active || member.id===student.consultantId));
+    if (consultant) values.consultant=consultant.name;
+    else if (values.consultantId==='legacy' && student.consultant && !student.consultantId) {
+     values.consultantId='';
+     values.consultant=student.consultant;
+    } else return invalid('consultantId','Selecione um integrante ativo da equipe.');
     if (fields.guardianName.required && !values.guardianName) return invalid('guardianName','Informe o nome do responsável.');
     const all = stored();
     const current = all.find(item=>item.id===student.id);
@@ -366,6 +379,7 @@ const studentDirectory = (() => {
   else listing();
  }
  function attendance(root,notify) {
+  const team=staffDirectory.list();
   const trialsView=location.hash.split('/')[1]==='experimentais';
   const students=stored();
   const units=studioDirectory.units();
@@ -375,7 +389,15 @@ const studentDirectory = (() => {
   const title=trialsView?'Experimentais':'Retornos';
   const contacts=students.flatMap(student=>(student.contacts || []).filter(c=>c.nextAction && !c.completed).map(contact=>({student,contact})))
    .sort((a,b)=>(a.contact.followUp || '9999').localeCompare(b.contact.followUp || '9999'));
-  const owners=[...new Set(students.map(s=>s.consultant).filter(Boolean))].sort().map(name=>({id:name,name}));
+  function owner(student,contact) {
+   const id=contact.staffId || student.consultantId;
+   const name=team.find(member=>member.id===id)?.name || contact.staffName || student.consultant || 'Sem responsável';
+   return {id:id || 'anterior:'+name,name};
+  }
+  const owners=[...new Map(contacts.map(({student,contact})=>{
+   const member=owner(student,contact);
+   return [member.id,member];
+  })).values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   const trials=classes.flatMap(item=>item.trials.map(trial=>({item,trial})))
    .sort((a,b)=>(a.trial.date+a.trial.start).localeCompare(b.trial.date+b.trial.start));
   const trialStatuses=['Agendada','Compareceu','Faltou','Cancelada'];
@@ -400,7 +422,7 @@ const studentDirectory = (() => {
     return row(students.find(s=>s.id===trial.student),detail,link(trial.student,'aulas','Abrir ficha')+
      (status==='Agendada'?`<button class="btn" data-result="${i}">Registrar resultado</button>`:''));
    }):contacts.map(({student,contact},i)=>{
-    const assigned={id:student.consultant,name:student.consultant};
+    const assigned=owner(student,contact);
     if (value('consultant') && assigned.id!==value('consultant')) return '';
     const due=contact.followUp;
     const when=!due?'Sem data':(due<today()?'Atrasado':due===today()?'Hoje':'Próximo')+' · '+displayDate(due);
