@@ -34,8 +34,18 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="student-portal.css">
 <link rel="stylesheet" href="commerce.css">
+<link rel="stylesheet" href="login.css">
 </head>
-<body>
+<body class="entry">
+<section class="login-screen" aria-label="Login"><div class="login-card">
+ <div class="login-art"><span class="brand"><img src="kpopk-logo.jpg" alt="KpopK Hub"></span></div>
+ <form id="login-form" class="login-form"><h1>Entrar no estúdio</h1>
+ <p>Escolha quem você quer representar. O acesso com Google é simulado nesta demonstração.</p>
+ <label>Perfil<select name="role" required></select></label>
+ <label>Conta de demonstração<select name="person" required></select></label>
+ <button type="submit" name="method" value="demo" disabled>Continuar</button>
+ <button type="submit" name="method" value="google" class="google-login" disabled><span aria-hidden="true">G</span>Entrar com Google</button></form>
+</div></section>
 <header>
 <button class="icon" id="menu" aria-label="Alternar menu" aria-controls="sidebar" aria-expanded="true" data-ui-icon="menu"></button>
 <a class="brand" href="#agenda"><img src="kpopk-logo.jpg" width="1081" height="1351" alt="KpopK Hub"></a>
@@ -55,6 +65,7 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <script src="plans.js"></script>
 <script src="student-portal.js"></script>
 <script src="commerce.js"></script>
+<script src="access.js"></script>
 <script>
 'use strict';
 for (const button of document.querySelectorAll('[data-ui-icon]')) {
@@ -192,13 +203,31 @@ function getFiltered() {
  return currentRows().filter(({row})=>(!type||row[4]===type)&&(!filter||normalize(row.slice(1,4).join(' ')).includes(normalize(filter))));
 }
 function sectionLinks(items,selected) {
- return '<nav class="section-tools module-links" aria-label="Seções">'+items.map(([href,label],index)=>
-  '<a class="btn '+(index===selected?'primary':'')+'" '+(index===selected?'aria-current="page"':'')+' href="'+href+'">'+label+'</a>').join('')+'</nav>';
+ return '<nav class="section-tools module-links" aria-label="Seções">'+items.map(([href,label],index)=>demoAccess.allows(href)?
+  '<a class="btn '+(index===selected?'primary':'')+'" '+(index===selected?'aria-current="page"':'')+' href="'+href+'">'+label+'</a>':'').join('')+'</nav>';
 }
 function switchRoute() {
  const hash=location.hash.slice(1);
  const next=hash.split('/')[0];
- route=sections.some(([id])=>id===next)?next:'agenda';
+ const shared=/^contratos\/(assinar|comprar)\/[^/]+$/.test(hash);
+ document.body.classList.toggle('shared-contract',shared);
+ const logged=demoAccess.user;
+ document.body.classList.toggle('entry',!logged && !shared);
+ if (!logged && !shared) {
+  main.replaceChildren();
+  demoAccess.login(switchRoute);
+  return;
+ }
+ route=shared?'contratos':sections.some(([id])=>id===next) && demoAccess.allows(hash)?next:demoAccess.home;
+ if (!shared && (route!==next || !demoAccess.allows(hash))) history.replaceState(null,'','#'+route);
+ if (logged) {
+  $('.brand[href]').href='#'+demoAccess.home;
+  $('.profile b').textContent=logged.name;
+  $('.profile small').textContent=demoAccess.label;
+  $('.profile .avatar').textContent=logged.name.split(/\s+/).slice(0,2).map(word=>word[0]).join('');
+  $('.profile').setAttribute('aria-label','Perfil de '+logged.name+' · sair ou trocar perfil');
+  $('[data-go="aprovacoes"]').style.display=demoAccess.allows('aprovacoes')?'':'none';
+ }
  filter='';
  document.body.classList.remove('menu-open');
  updateMenu();
@@ -218,9 +247,10 @@ function renderNav() {
   return '<a href="#'+id+'" '+(route===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+uiIcon(icon)+'</span>'+label+
    (count?'<span class="nav-count" aria-label="'+countLabel+' '+count+'">'+count+'</span>':'')+'</a>';
  };
- nav.innerHTML=studioSections.map(navLink).join('')+
+ const allowed=([id])=>demoAccess.allows(id);
+ nav.innerHTML=studioSections.filter(allowed).map(navLink).join('')+(otherSections.some(allowed)?
   '<details class="nav-secondary"'+(otherOpen?' open':'')+'><summary>Administração e financeiro</summary>'+
-  otherSections.map(navLink).join('')+'</details>';
+  otherSections.filter(allowed).map(navLink).join('')+'</details>':'');
 }
 function render() {
  const m=metrics();
@@ -254,7 +284,7 @@ function render() {
  case 'relatorios': content=panel('Movimentações do período','<p class="muted">Exporte os lançamentos do período e da unidade selecionados.</p><div class="section-tools"><button class="btn primary" data-action="exportar">Baixar CSV</button></div>'); break;
  case 'cadastros': content=panel('Fornecedores','<div class="summary">'+suppliers.map(([name,type])=>'<div>'+clean(name)+'<small>'+clean(type)+'</small></div>').join('')+'</div>','<button class="btn primary" data-action="fornecedor">Cadastrar fornecedor</button>'); break;
  }
- main.innerHTML='<div class="title"><div><h1 class="page-title">'+uiIcon(pageIcon)+'<span>'+(route==='dashboard'?'Bom dia, Fernanda!':label)+'</span></h1>'+(route==='dashboard'?'<p>Painel administrativo e financeiro da KpopK Hub.</p>':'')+'</div>'+filters+'</div>'+content+'<p class="demo">Protótipo de demonstração · Dados fictícios</p>';
+ main.innerHTML='<div class="title"><div><h1 class="page-title">'+uiIcon(pageIcon)+'<span>'+(route==='dashboard'?'Olá, '+clean(demoAccess.user.name.split(' ')[0])+'!':label)+'</span></h1>'+(route==='dashboard'?'<p>Painel administrativo e financeiro da KpopK Hub.</p>':'')+'</div>'+filters+'</div>'+content+'<p class="demo">Protótipo de demonstração · Dados fictícios</p>';
 }
 const options = items => items.map(value=>'<option>'+clean(value)+'</option>').join('');
 const field = (name,label,type='text',attrs='') => '<label>'+label+'<input name="'+name+'" type="'+type+'" required '+attrs+'></label>';
@@ -320,7 +350,10 @@ function action(name) {
  case 'exportar': exportCsv(); break;
  case 'importar':
   modal('Importar extrato','<p class="muted">Selecione um arquivo para simular o envio do extrato.</p><label>Arquivo CSV ou OFX<input class="import-file" name="file" type="file" accept=".csv,.ofx" required></label>','Simular importação',data=>'Arquivo selecionado: '+data.get('file').name+'.'); break;
- case 'perfil': modal('Fernanda Martins','<p>Administradora · KpopK Hub</p><p class="demo">Perfil da demonstração</p>'); break;
+ case 'perfil':
+  modal(clean(demoAccess.user.name),'<p>'+clean(demoAccess.label)+'</p><div class="dialog-actions"><button type="button" class="btn" id="logout">Sair ou trocar perfil</button></div>');
+  $('#logout').onclick=demoAccess.logout;
+  break;
  }
 }
 function rowDetail(id) {
@@ -347,7 +380,7 @@ function taskDetail(id) {
 }
 function findSections() {
  const value=normalize(search.value.trim());
- results.innerHTML=value?sections.filter(([, ,title])=>normalize(title).includes(value)).map(([id,,title])=>'<button data-go="'+id+'">'+title+'</button>').join('')||'<p class="empty">Nenhuma tela encontrada.</p>':'';
+ results.innerHTML=value?sections.filter(([id, ,title])=>demoAccess.allows(id) && normalize(title).includes(value)).map(([id,,title])=>'<button data-go="'+id+'">'+title+'</button>').join('')||'<p class="empty">Nenhuma tela encontrada.</p>':'';
  results.hidden=!value;
 }
 document.addEventListener('click',event=>{
@@ -383,7 +416,7 @@ main.addEventListener('change',event=>{
  render();
 });
 document.addEventListener('keydown',event=>{
- if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+ if(demoAccess.user && (event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
   event.preventDefault();
   search.focus();
  }

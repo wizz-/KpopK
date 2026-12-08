@@ -83,7 +83,8 @@ const studentPortal = (() => {
  }
 
  function render(root, notify, focusSelector) {
-  const profiles = getProfiles();
+  const personal=['student','guardian'].includes(demoAccess.user?.role);
+  const profiles = getProfiles().filter(p=>!personal || p.id===demoAccess.user.id);
   const profile = profiles.find(item=>item.id===profileId) || profiles[0];
   if (!profile) {
    root.innerHTML = '<h1>Área do aluno</h1><p>Nenhuma conta de demonstração disponível.</p>';
@@ -103,7 +104,7 @@ const studentPortal = (() => {
     <div class="title portal-heading">
      <div><h1 class="page-title">${uiIcon('users')}<span>Área do aluno</span></h1>
       <p>${clean(profile.name)} · ${profile.role}</p></div>
-     <label class="portal-field">Conta de demonstração
+     <label class="portal-field" ${personal?'hidden':''}>Conta de demonstração
       <select id="portal-profile">${profiles.map((item, index) =>
        `<option value="${index}"${item.id === profileId ? ' selected' : ''}>${item.role} — ${clean(item.name)}</option>`
       ).join('')}</select>
@@ -305,5 +306,5 @@ const studentPortal = (() => {
   });
  }
 
- return { render,renderDiscounts,discountLimit:()=>readDiscounts().limit,approveDiscount:password=>password===demoAdminPassword };
+ return { profiles:getProfiles,render,renderDiscounts,discountLimit:()=>readDiscounts().limit,approveDiscount:password=>password===demoAdminPassword };
 })();

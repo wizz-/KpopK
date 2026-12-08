@@ -646,7 +646,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const finish = (next,message)=>{store(next);refresh();refreshMenu();notify(message);};
   const contracts = state.contracts.filter(item=>item.student===student.id);
   root.innerHTML = `<div class="section-tools"><h2>Contratos</h2>${button('choose-contract','Gerar contrato')}</div>${contractsTable(contracts,false)}
-   <div class="section-tools"><h2>Compras de produtos</h2>${button('sale-new','Registrar venda')}</div>
+   <div class="section-tools"><h2>Compras de produtos</h2>${demoAccess.allows('produtos')?button('sale-new','Registrar venda'):''}</div>
    ${salesTable(state.sales.filter(item=>item.student===student.id),false)}`;
   for (const control of root.querySelectorAll('[data-commerce]')) control.onclick = ()=>{
    const {commerce:action,item} = control.dataset;

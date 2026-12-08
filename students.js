@@ -94,6 +94,7 @@ const studentDirectory = (() => {
    if (!student) { history.replaceState(null,'','#alunos'); return listing(true); }
    const team = staffDirectory.list();
    const consultant=team.find(member=>member.id===student.consultantId);
+   const attending=team.find(member=>member.active && member.id===demoAccess.user?.id);
    const classes = studioDirectory.studentClasses(id);
    const trials = classes.flatMap(item=>item.trials.map(trial=>({...trial,classId:item.id,className:item.name})))
     .sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
@@ -133,7 +134,7 @@ const studentDirectory = (() => {
      <form id="contact-form" hidden>
       <div class="student-fields">
        <label>Data do contato *<input name="date" type="date" required max="${today()}" value="${today()}"></label>
-       <label>Atendido por *<select name="staffId" required><option value="">Selecione</option>${staffDirectory.options(team,consultant?.active?consultant.id:'')}</select></label>
+       <label>Atendido por *<select name="staffId" required><option value="">Selecione</option>${staffDirectory.options(attending?[attending]:team,attending?.id || (consultant?.active?consultant.id:''))}</select></label>
        <label>Canal *<select name="channel" required><option value="">Selecione</option>${channels.map(channel=>`<option>${channel}</option>`).join('')}</select></label>
        <label class="student-wide">Assunto ou material enviado *<input name="subject" required maxlength="150" placeholder="Tabela de preços, confirmação da aula..."></label>
        <label class="student-wide">Resumo do contato<textarea name="notes" rows="2" maxlength="1000"></textarea></label>

@@ -50,6 +50,7 @@ const studioDirectory = (() => {
  const selectField = (name,label,rows,value='',placeholder='Selecione',required=false) =>
   `<label>${label}<select name="${name}" ${required?'required':''}>${placeholder ? `<option value="">${placeholder}</option>` : ''}${optionTags(rows,value)}</select></label>`;
  const button = (action,label,id='',primary=false) =>
+  !demoAccess.management() && ['new-class','edit-class','manage-class','assign-cover','review-cover','remove-enrolled'].includes(action)?'':
   `<button type="button" class="btn${primary?' primary':''}" data-studio-action="${action}" data-studio-id="${clean(id)}">${label}</button>`;
  const empty = message => `<p class="studio-empty">${message}</p>`;
  const section = (title,content) => `<section class="studio-card"><h2>${title}</h2>${content}</section>`;
@@ -587,13 +588,14 @@ const studioDirectory = (() => {
   }
   function teacherAgenda() {
    teacherDate ??= iso(new Date());
+   if (demoAccess.user?.role==='teacher') teacherId=demoAccess.user.id;
    if (!find('teachers',teacherId)) teacherId = find('teachers','bella')?.id || state.teachers[0]?.id;
    const value = teacherDate;
    const sessions = state.classes.filter(item=>inPeriod(item,value)).flatMap(item=>item.slots
     .filter(slot=>slot.day===weekday(value) && (item.teacher===teacherId || sessionTeacher(item,value,slot.start)===teacherId))
     .map(slot=>({item,slot}))).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
    return `<div class="studio-filters studio-teacher-filters">
-    ${selectField('teacher-profile','Professor de demonstração',teacherOptions(),teacherId,'')}
+    ${demoAccess.user?.role==='teacher'?'':selectField('teacher-profile','Professor de demonstração',teacherOptions(),teacherId,'')}
     <label>Data<input id="studio-teacher-date" type="date" value="${value}"></label>
     </div>${sessions.length?`<ul class="studio-card studio-teacher-list">${sessions.map(({item,slot})=>{
      const record = occurrence(item,value,slot.start);
@@ -652,7 +654,7 @@ const studioDirectory = (() => {
    } else if(route==='minhas-aulas') {
     content=teacherAgenda();
    } else if(route==='grade') {
-    actions='<a class="btn studio-link" href="#turmas">Gerenciar turmas</a>';
+    actions=demoAccess.allows('turmas')?'<a class="btn studio-link" href="#turmas">Gerenciar turmas</a>':'';
     content=filterBar()+grade();
    } else {
     agendaDate ??= iso(new Date());
@@ -660,7 +662,7 @@ const studioDirectory = (() => {
     actions='<a class="btn studio-link" href="#grade">Ver grade</a>';
     const daily = agendaView==='day';
     const viewButton=(value,label)=>`<button type="button" class="btn" data-studio-action="view-${value}" aria-pressed="${value===agendaView}">${label}</button>`;
-    content=pendingCoverRequests()+filterBar()+`<div class="studio-weekbar">
+    content=(demoAccess.management()?pendingCoverRequests():'')+filterBar()+`<div class="studio-weekbar">
      ${daily ? `<label class="studio-agenda-date">Data<input id="studio-agenda-date" type="date" value="${agendaDate}"></label>` :
       `<strong>${fullDate(agendaMonday)} a ${fullDate(shift(agendaMonday,6))}</strong>`}
      <div class="studio-tools">${daily?button('day-prev','Dia anterior'):button('week-prev','Semana anterior')}
@@ -735,6 +737,6 @@ const studioDirectory = (() => {
    .map(item=>({id:item.id,name:item.name,enrolled:item.enrolled.includes(student),
     trials:item.trials.filter(trial=>trial.student===student).map(trial=>({...trial,status:trialStatus(trial)}))}));
  }
- return {render,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
+ return {render,teachers:()=>load().teachers,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
   studentAction:(notify,action)=>render(null,null,notify,null,action)};
 })();
