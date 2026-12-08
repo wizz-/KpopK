@@ -316,7 +316,8 @@ const studioDirectory = (() => {
    if (!item) return;
    const slot = value && item.slots.find(row=>row.day===weekday(value) && row.start===start);
    const record = value ? occurrence(item,value,start) : null;
-   const controls = value ? button('manage-class','Gerenciar turma',id)+
+   const controls = value ? button('attendance',record.attendance || value>iso(new Date())?'Ver chamada':'Fazer chamada',id,true)+
+    button('manage-class','Gerenciar turma',id)+
     (value>=iso(new Date()) ? button('assign-cover',record.request?.status==='pending'?'Revisar pedido de substituição':'Definir substituto',id) : '')+
     (item.type==='regular' && value>=iso(new Date()) ? button('trial','Agendar experimental',id,true) : '') :
     button('edit-class','Editar turma',id)+button('enroll','Vincular aluno',id,true)+
@@ -339,6 +340,7 @@ const studioDirectory = (() => {
     const action = target.dataset.studioAction;
     const targetId = target.dataset.studioId;
     dialog.close();
+    if(action==='attendance') attendanceForm(item,value,start,()=>details(id,value,start));
     if(action==='manage-class') details(id);
     if(action==='assign-cover') assignCover(item,value,start);
     if(action==='edit-class') classForm(id);
@@ -383,9 +385,9 @@ const studioDirectory = (() => {
     },()=>details(item.id,value,start));
   }
 
-  function attendanceForm(item,value,start) {
+  function attendanceForm(item,value,start,onClose) {
    const slot = slotOn(item,value,start);
-   if (!slot || sessionTeacher(item,value,start)!==teacherId) return;
+   if (!slot || (route==='minhas-aulas' && sessionTeacher(item,value,start)!==teacherId)) return;
    const record = occurrence(item,value,start);
    const editable = value<=iso(new Date());
    const trials = item.trials.filter(row=>atSession(row,value,start) && trialStatus(row)!=='Cancelada');
@@ -428,7 +430,7 @@ const studioDirectory = (() => {
       return {...trial,status:status==='present'?'Compareceu':'Faltou'};
      })} : other);
      return save('sessions',{...record,attendance,note:values.note},{classes});
-    });
+    },onClose);
    form.querySelector('[data-mark-present]')?.addEventListener('click',()=>{
     for (const control of form.querySelectorAll('input[type="checkbox"]')) control.checked=true;
    });
@@ -733,6 +735,6 @@ const studioDirectory = (() => {
    .map(item=>({id:item.id,name:item.name,enrolled:item.enrolled.includes(student),
     trials:item.trials.filter(trial=>trial.student===student).map(trial=>({...trial,status:trialStatus(trial)}))}));
  }
- return {render,studentClasses,cardSessions,hasRoute:route=>Object.hasOwn(sections,route),
+ return {render,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
   studentAction:(notify,action)=>render(null,null,notify,null,action)};
 })();

@@ -20,6 +20,10 @@ const demoData = (() => {
   email:id+'@example.com',consultant:'Equipe de recepção'
  });
  const students = [
+  {...student('clara','Clara Duarte','2014-05-11','Matriculado',['K-pop']),
+   guardianId:'demo-marina-duarte',guardianName:'Marina Duarte',guardianPhone:'(11) 90000-0010',guardianRelation:'Mãe'},
+  {...student('pedro','Pedro Duarte','2016-09-18','Matriculado',['Hip-hop']),
+   guardianId:'demo-marina-duarte',guardianName:'Marina Duarte',guardianPhone:'(11) 90000-0010',guardianRelation:'Mãe'},
   student('demo-lia','Lia Aurora','2003-05-11','Matriculado',['K-pop']),
   student('demo-caio','Caio Horizonte','2001-09-18','Matriculado',['K-pop','Jazz Funk']),
   student('demo-maya','Maya Estelar','2005-04-09','Matriculado',['Jazz Funk']),

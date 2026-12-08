@@ -1,0 +1,30 @@
+.student-portal{max-width:1000px;margin-inline:auto}
+.portal-heading{align-items:end;flex-wrap:wrap;gap:16px}
+.portal-heading p,.portal-class,.portal-demo,.portal-charge span,.portal-summary span{color:var(--muted)}
+.portal-demo{margin:12px 0;font-size:.875rem}
+.portal-field{display:grid;gap:6px;font-weight:650}
+.portal-field select,.portal-field input{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);font:inherit}
+.portal-field[hidden]{display:none}
+.portal-finance+ .portal-finance{margin-top:16px}
+.portal-finance summary{cursor:pointer;font-weight:650}
+.portal-discount-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:end;gap:14px;margin-top:16px}
+.portal-discount-form button{justify-self:start}
+.portal-discount-total{grid-column:1/-1;margin:0;font-weight:650}
+.portal-summary,.portal-finance{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}
+.portal-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:16px}
+.portal-summary>div{display:grid;gap:4px}
+.portal-summary>div strong{font-size:1.4rem}
+.portal-finance h2,.portal-dialog h2{margin:0 0 6px;font-size:1.2rem}
+.portal-class{margin:0}
+.portal-charges{list-style:none;margin:14px 0 0;padding:0}
+.portal-charge{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.portal-charge>div{display:grid;justify-items:start;gap:5px}
+.portal-charge>div span{font-size:.875rem}
+.portal-charge .portal-status{border-radius:20px;padding:3px 9px;background:#fff2d5;color:#704500;font-weight:650}
+.portal-charge .portal-paid{background:#e4f5eb;color:#1c613b}
+.portal-dialog{width:min(420px,calc(100% - 32px));padding:20px}
+.portal-dialog .portal-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+@media(max-width:600px){
+ .portal-charge{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+ .portal-charge>button{grid-column:1/-1;justify-self:start}
+}

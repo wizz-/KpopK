@@ -14,12 +14,20 @@ const studentDirectory = (() => {
   return Number(current.slice(0,4))-Number(birth.slice(0,4))-(current.slice(5)<birth.slice(5)?1:0);
  };
  const stored = () => {
+  let items;
   try {
-   const items = JSON.parse(localStorage.getItem(key));
-   return Array.isArray(items) ? items : structuredClone(demoData.students || []);
-  } catch { return structuredClone(demoData.students || []); }
+   items = JSON.parse(localStorage.getItem(key));
+  } catch { /* Use the demonstration records if storage is unavailable. */ }
+  const students = Array.isArray(items) ? items : structuredClone(demoData.students || []);
+  return students.map(student=>student.guardianId===undefined && student.guardianName && student.guardianPhone
+   ? {...student,guardianId:'responsavel-'+student.id} : student);
  };
  const digits = value => value.replace(/\D/g,'');
+ function guardians(students = stored()) {
+  return [...new Map(students.filter(item=>item.guardianId && item.guardianName && item.guardianPhone)
+   .map(item=>[item.guardianId,{id:item.guardianId,name:item.guardianName,phone:item.guardianPhone}])).values()]
+   .sort((first,second)=>first.name.localeCompare(second.name,'pt-BR'));
+ }
  const telephone = 'inputmode="tel" autocomplete="off"';
  const channels = ['WhatsApp','Telefone','E-mail','Instagram','Presencial','Outro'];
  const displayDate = value => value.split('-').reverse().join('/');
@@ -103,6 +111,7 @@ const studentDirectory = (() => {
       .map(([label,value])=>`<div><dt>${label}</dt><dd>${clean(value || '—')}</dd></div>`).join('')}
      </dl></section>
     <section class="student-card student-profile-card" id="student-plans"></section>
+    <section class="student-card student-profile-card" id="student-commerce"></section>
     <section class="student-card student-profile-card">
      <div class="student-profile-heading"><h2>Aulas experimentais</h2><button class="btn primary" type="button" id="schedule-trial">Agendar experimental</button></div>
      ${trials.length ? `<ul class="student-history">${trials.map(trial=>`<li><div><strong>${clean(trial.className)}</strong>
@@ -133,6 +142,7 @@ const studentDirectory = (() => {
     </section><p class="demo">Protótipo · Dados salvos neste navegador. Use dados fictícios.</p></div>`;
 
    planDirectory.renderStudent(root.querySelector('#student-plans'),student,notify,()=>profile(id,false));
+   commerce.renderStudent(root.querySelector('#student-commerce'),student,notify,()=>profile(id,false),renderNav);
 
    function saveContacts(update,message) {
     const updated = stored().map(item=>item.id===id ? {...item,contacts:update(item.contacts || [])} : item);
@@ -181,6 +191,7 @@ const studentDirectory = (() => {
   }
 
   function editor(student = {}) {
+   const availableGuardians = guardians();
    const input = (name,label,type='text',attributes='') => `<label>${label}<input name="${name}" type="${type}" ${attributes}></label>`;
    const choice = (name,label,items) => `<label>${label}<select name="${name}"><option value="">Selecione</option>${items.map(item=>`<option>${item}</option>`).join('')}</select></label>`;
    const card = (index,fields) => {
@@ -205,7 +216,18 @@ const studentDirectory = (() => {
      input('city','Cidade','text','autocomplete="address-level2"')+choice('state','UF',states))}
     ${card(2,`<fieldset class="student-wide student-group"><legend>Responsável pelo aluno</legend>
      <p id="guardian-hint" class="muted">Para menores de 18 anos, informe nome, vínculo e telefone do responsável.</p>
-     <div class="student-fields">${input('guardianName','Nome do responsável')}${input('guardianPhone','Telefone do responsável','tel',telephone)}
+     <div class="student-fields">
+     <label class="student-wide">Responsável<select name="guardianMode">
+      <option value="new">Cadastrar responsável</option>
+      <option value="existing">Vincular responsável existente</option>
+     </select></label>
+     <div id="guardian-existing" class="student-wide student-fields" hidden>
+      <label>Buscar responsável<input id="guardian-search" type="search" placeholder="Nome ou telefone"></label>
+      <label>Responsável encontrado *<select name="guardianId"></select></label>
+     </div>
+     <div id="guardian-new" class="student-wide student-fields">
+      ${input('guardianName','Nome do responsável')}${input('guardianPhone','Telefone do responsável','tel',telephone)}
+     </div>
      ${choice('guardianRelation','Vínculo',['Mãe','Pai','Tutor(a)','Outro'])}</div></fieldset>
      <fieldset class="student-wide student-group"><legend>Contato de emergência</legend><div class="student-fields">
      ${input('emergencyName','Nome do contato')}${input('emergencyPhone','Telefone de emergência','tel',telephone)}</div></fieldset>`)}
@@ -231,17 +253,38 @@ const studentDirectory = (() => {
     if (control.type==='checkbox') control.checked = student.interests?.includes(control.value) || false;
     else if (student[control.name] !== undefined) control.value = student[control.name];
    }
+   const guardianSearch = root.querySelector('#guardian-search');
+   function showGuardians(selected = fields.guardianId.value) {
+    const query = guardianSearch.value.trim();
+    const matching = availableGuardians.filter(item=>item.id===selected ||
+     normalize(item.name).includes(normalize(query)) ||
+     (digits(query) && digits(item.phone).includes(digits(query))));
+    fields.guardianId.replaceChildren(new Option(matching.length ? 'Selecione' : 'Nenhum responsável encontrado',''),
+     ...matching.map(item=>new Option(`${item.name} · ${item.phone}`,item.id)));
+    fields.guardianId.value = selected;
+   }
+   showGuardians(student.guardianId || '');
+   fields.guardianMode.value = fields.guardianId.value ? 'existing' : 'new';
    function syncGuardian() {
     const years = fields.birth.value && fields.birth.validity.valid ? age(fields.birth.value) : null;
     root.querySelector('#student-age').textContent = years === null ? '' : `${years} ${years===1?'ano':'anos'}`;
     const required = years !== null && years < 18;
+    const existing = fields.guardianMode.value === 'existing';
+    root.querySelector('#guardian-existing').hidden = !existing;
+    root.querySelector('#guardian-new').hidden = existing;
+    fields.guardianId.disabled = !existing;
+    fields.guardianId.required = existing;
     for (const name of ['guardianName','guardianPhone','guardianRelation']) {
-     fields[name].required = required;
+     const relation = name==='guardianRelation';
+     fields[name].disabled = existing && !relation;
+     fields[name].required = relation ? required || existing : required && !existing;
      const label = fields[name].parentElement.firstChild;
-     label.textContent = label.textContent.replace(/ \*$/,'')+(required ? ' *' : '');
+     label.textContent = label.textContent.replace(/ \*$/,'')+(fields[name].required ? ' *' : '');
     }
    }
    fields.birth.addEventListener('input',syncGuardian);
+   fields.guardianMode.addEventListener('change',syncGuardian);
+   guardianSearch.addEventListener('input',()=>showGuardians());
    syncGuardian();
    form.addEventListener('input',()=>{
     for (const control of form.querySelectorAll('[name]')) control.setCustomValidity('');
@@ -261,6 +304,22 @@ const studentDirectory = (() => {
     if (!values.name) return invalid('name','Informe o nome do aluno.');
     if (!values.consultant) return invalid('consultant','Informe o consultor.');
     if (fields.guardianName.required && !values.guardianName) return invalid('guardianName','Informe o nome do responsável.');
+    const all = stored();
+    const current = all.find(item=>item.id===student.id);
+    if (values.guardianMode==='existing') {
+     const guardian = guardians(all).find(item=>item.id===values.guardianId);
+     if (!guardian) return invalid('guardianId','Selecione um responsável cadastrado.');
+     values.guardianName = guardian.name;
+     values.guardianPhone = guardian.phone;
+    } else if (values.guardianName || values.guardianPhone || values.guardianRelation) {
+     if (!values.guardianName) return invalid('guardianName','Informe o nome do responsável.');
+     if (!values.guardianPhone) return invalid('guardianPhone','Informe o telefone do responsável.');
+     if (!values.guardianRelation) return invalid('guardianRelation','Informe o vínculo com o aluno.');
+     values.guardianId = crypto.randomUUID?.() ?? String(Date.now());
+    } else {
+     values.guardianId = '';
+    }
+    delete values.guardianMode;
     for (const name of ['phone','guardianPhone','emergencyPhone']) {
      if (values[name] && !/^\d{10,11}$/.test(digits(values[name]))) return invalid(name,'Informe o telefone com DDD.');
     }
@@ -269,8 +328,6 @@ const studentDirectory = (() => {
     if (Boolean(values.emergencyName)!==Boolean(values.emergencyPhone)) {
      return invalid(values.emergencyName?'emergencyPhone':'emergencyName','Informe o nome e o telefone do contato de emergência.');
     }
-    const all = stored();
-    const current = all.find(item=>item.id===student.id);
     const record = {...current,...values,interests,id:student.id || (crypto.randomUUID?.() ?? String(Date.now()))};
     const updated = student.id ? all.map(item=>item.id===record.id?record:item) : [...all,record];
     try { localStorage.setItem(key,JSON.stringify(updated)); }
@@ -292,5 +349,5 @@ const studentDirectory = (() => {
 
   listing();
  }
- return {render,list:stored};
+ return {render,list:stored,guardians};
 })();

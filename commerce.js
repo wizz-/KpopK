@@ -1,0 +1,708 @@
+'use strict';
+
+const commerce = (() => {
+ const key = demoData.key('kpopk-commerce-v1');
+ const methods = ['Cartão de crédito','Pix','Cartão de débito','Dinheiro'];
+ const today = () => new Date().toLocaleDateString('sv-SE');
+ const money = cents => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
+ const id = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+ const html = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+ const exampleTerms = {
+  regular: `1. Partes e objeto
+O estúdio oferece ao aluno identificado neste contrato aulas regulares de dança. O aluno ou seu responsável assina conforme a identificação indicada no contrato.
+
+2. Frequência e turmas
+O aluno participa das turmas fixas em que foi matriculado pela equipe, conforme a frequência semanal contratada. Trocas e retiradas são realizadas pela equipe do estúdio.
+
+3. Vigência e pagamento
+As datas, o valor e as condições de pagamento constam no resumo do contrato. Quando houver parcelamento, as parcelas correspondem ao valor do período contratado.
+
+4. Faltas e reposições
+O aluno deve avisar a recepção quando precisar faltar. Reposições dependem das regras informadas na matrícula e da disponibilidade de turma.
+
+5. Alterações na programação
+O estúdio comunica pelo contato cadastrado mudanças de horário, sala ou professor. Em caso de cancelamento de aula pelo estúdio, a recepção informa a alternativa prevista para a turma.
+
+6. Renovação e cancelamento
+A renovação segue a opção indicada no resumo. O aluno ou responsável pode solicitar o cancelamento à recepção, que registra a solicitação e informa as condições aplicáveis.
+
+7. Ciência das condições
+Ao assinar, o aluno ou responsável confirma que leu o resumo e as condições de participação nas aulas.`,
+  project: `1. Partes e objeto
+O estúdio oferece ao aluno identificado neste contrato participação em um projeto de dança, conforme a turma e a programação apresentadas na contratação.
+
+2. Calendário e participação
+Os encontros seguem o calendário do projeto e a frequência indicada no resumo. Ensaios extras, apresentações e atividades opcionais serão informados separadamente, quando previstos.
+
+3. Vigência e pagamento
+O resumo indica as datas da contratação, o valor total e as condições de pagamento. O parcelamento divide o valor do projeto ao longo das parcelas acordadas.
+
+4. Faltas e alterações no calendário
+O aluno deve comunicar faltas à recepção. Se o estúdio alterar um encontro, a equipe informa a nova programação e, quando couber, as opções de reposição.
+
+5. Materiais e atividades opcionais
+Caso haja figurino, material ou participação opcional com custo adicional, o estúdio apresenta os valores e condições antes de confirmar a adesão.
+
+6. Encerramento e cancelamento
+A participação se encerra ao fim da vigência indicada. Pedidos de desistência são registrados pela recepção, que informa as condições aplicáveis. A participação em um novo projeto depende de nova contratação.
+
+7. Ciência das condições
+Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as informações de programação e participação do projeto.`
+ };
+ const previousExampleTerms = {
+  regular:'O aluno tem direito à frequência semanal contratada durante a vigência do plano.',
+  project:'As aulas seguem o calendário do projeto contratado.'
+ };
+ const seed = {
+  products:[
+   {id:'shirt-m',name:'Camiseta KpopK • M',price:6900,cost:3500,stock:3,minimum:3},
+   {id:'shirt-g',name:'Camiseta KpopK • G',price:6900,cost:3500,stock:0,minimum:3},
+   {id:'soda',name:'Refrigerante',price:650,cost:350,stock:20,minimum:5}
+  ],
+  models:[
+   {id:'regular',name:'Mensal • 1 aula por semana',type:'Regular',weekly:1,months:1,price:23900,active:true,online:true,renew:true,methods:['Pix',methods[0]],installments:1,classes:[],terms:exampleTerms.regular},
+   {id:'project',name:'Projeto • 1 aula por semana',type:'Projeto',weekly:1,months:6,price:80700,active:true,online:false,renew:false,methods:[methods[0],'Pix'],installments:3,classes:[],terms:exampleTerms.project}
+  ],
+  sales:[],contracts:[]
+ };
+ function load() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(key)); }
+  catch { /* Use the demo records. */ }
+  const state = saved || structuredClone(seed);
+  const firstUnit = studioDirectory.units()[0]?.id;
+  for (const product of state.products) {
+   product.stocks ??= firstUnit ? {[firstUnit]:product.stock || 0} : {};
+  }
+  for (const sale of state.sales) sale.unit ??= firstUnit;
+  const oldRegularTerms = exampleTerms.regular.replace('O aluno participa das turmas fixas em que foi matriculado pela equipe, conforme a frequência semanal contratada. Trocas e retiradas são realizadas pela equipe do estúdio.',
+   'O aluno pode participar das turmas elegíveis conforme a frequência semanal indicada no contrato, mediante matrícula ou reserva e disponibilidade de vagas.');
+  state.models = state.models.map(model=>Object.hasOwn(previousExampleTerms,model.id) &&
+   (model.terms===previousExampleTerms[model.id] || (model.id==='regular' && model.terms===oldRegularTerms)) ?
+   {...model,terms:exampleTerms[model.id]} : model);
+  return state;
+ }
+ const stockAt = (product,unit) => Object.hasOwn(product.stocks,unit)?product.stocks[unit]:0;
+ const alerts = () => load().products.filter(item=>studioDirectory.units().some(unit=>stockAt(item,unit.id)<=item.minimum)).length;
+ let modelFilter = '', statusFilter = '', salesDate = '', salesUnit = '';
+ const activeUnit = () => studioDirectory.units().find(unit=>unit.id===salesUnit) || studioDirectory.units()[0];
+ function store(state) { localStorage.setItem(key,JSON.stringify(state)); }
+ const button = (action,label,item='',primary=false) => `<button type="button" class="btn${primary?' primary':''}" data-commerce="${action}" data-item="${html(item)}">${label}</button>`;
+ const input = (name,label,value='',type='text',attributes='required') =>
+  `<label>${label}<input name="${name}" type="${type}" value="${html(value)}" ${attributes}></label>`;
+ const check = (name,label,checked=false,value='1') =>
+  `<label class="commerce-check"><input name="${name}" type="checkbox" value="${html(value)}"${checked?' checked':''}> ${html(label)}</label>`;
+ const options = (items,selected) => items.map(item=>`<option value="${html(item.id)}"${item.id===selected?' selected':''}>${html(item.name)}</option>`).join('');
+ const select = (name,label,items,selected='',placeholder='Selecione') => `<label>${label}<select name="${name}" required><option value="">${placeholder}</option>${options(items,selected)}</select></label>`;
+ const choices = values => values.map(value=>({id:value,name:value}));
+ const cents = value => Math.round(Number(value ?? 0)*100);
+ const credit = methods[0];
+ const payableMethods = (model,online) => (isAnnual(model)?[credit]:model.methods).filter(method=>!online || methods.slice(0,2).includes(method));
+ const isAnnual = model => model.type==='Regular' && (model.annual ?? model.months===12);
+ const cash = (name,label,value='') => input(name,label,value,'number','min="0" step="0.01" max="10000000"');
+ function paymentFields(allowed,{pending=false,discount=true,maxInstallments=1,minInstallments=1}={}) {
+  return `<fieldset><legend>Pagamento</legend>${discount?`<details><summary>Aplicar desconto ou abatimento</summary>
+   ${select('discountType','Desconto em',choices(['R$','%']),'R$')}
+   ${cash('discount','Valor do desconto',0)}${input('reason','Motivo do desconto','','text','maxlength="120"')}
+   <label data-approval hidden>Senha de superadmin<input type="password" name="approval" autocomplete="off"></label></details>`:''}
+   ${pending?select('paymentStatus','Situação do recebimento',choices(['Pago','Pendente']),'Pendente'):''}
+   ${allowed.map((method,index)=>cash('payment'+index,method+' (R$)')).join('')}
+   ${maxInstallments>1?input('installments','Parcelas no crédito',minInstallments,'number',`required min="${minInstallments}" max="${maxInstallments}" step="1"`):''}
+   ${allowed.length>1?'<p class="muted">Preencha os valores nas formas de pagamento usadas. Você pode combinar duas ou mais.</p>':
+    '<p class="muted">Deixe o valor em branco para usar o total nesta forma de pagamento.</p>'}
+   <p data-payment-summary class="commerce-total" aria-live="polite"></p></fieldset>`;
+ }
+ function paymentAmounts(data,base,allowed) {
+  const raw = Number(data.get('discount') || 0);
+  const discount = data.get('discountType')==='%'?Math.round(base*raw/100):cents(raw);
+  const total = base-discount;
+  const parts = allowed.map((method,index)=>({method,amount:cents(data.get('payment'+index))})).filter(part=>part.amount>0);
+  if (!parts.length && allowed.length===1 && total>0) parts.push({method:allowed[0],amount:total});
+  return {discount,total,parts,allocated:parts.reduce((sum,part)=>sum+part.amount,0),raw};
+ }
+ function readPayment(data,base,allowed) {
+  const {discount,total,parts,allocated,raw} = paymentAmounts(data,base,allowed);
+  const reason = (data.get('reason') || '').trim();
+  if (!Number.isSafeInteger(discount) || raw<0 || discount>base || (data.get('discountType')==='%' && raw>100)) return {error:'Informe um desconto válido até o valor da venda.'};
+  if (discount && !reason) return {error:'Informe o motivo do desconto.'};
+  if (discount*100>base*studentPortal.discountLimit() && !studentPortal.approveDiscount(data.get('approval'))) return {error:'Desconto acima do limite. Informe a senha de superadmin.'};
+  if (allocated!==total) return {error:'Os valores das formas de pagamento precisam somar o total final.'};
+  return {base,discount,total,parts,reason,status:total===0?'Pago':data.get('paymentStatus') || 'Pago'};
+ }
+ function trackPayment(form,getBase,getMethods,onUpdate=()=>{}) {
+  function refreshPayment() {
+   const data = new FormData(form), base=getBase(data);
+   const {discount,total,allocated} = paymentAmounts(data,base,getMethods());
+   const approval = form.querySelector('[data-approval]');
+   if (approval) approval.hidden = discount*100<=base*studentPortal.discountLimit();
+   form.querySelector('[data-payment-summary]').textContent =
+    `Bruto ${money(base)} · Desconto ${money(discount)} · Total ${money(total)} · ${allocated>total?'Excedente':'Falta distribuir'} ${money(Math.abs(total-allocated))}`;
+   onUpdate();
+  }
+  form.addEventListener('input',refreshPayment);
+  refreshPayment();
+ }
+ const paymentLabel = item => item.parts?.length ? item.parts.map(part=>`${html(part.method)} ${money(part.amount)}`).join('<br>') :
+  item.parts ? 'Sem cobrança' : html(item.method);
+ const date = value => value.split('-').reverse().join('/');
+ const table = (headers,rows) => rows.length ? `<div class="scroll"><table class="movement"><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(cells=>`<tr>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="empty">Nenhum registro.</p>';
+ const section = (title,content) => `<section class="panel commerce-panel"><h2>${title}</h2>${content}</section>`;
+ const studentName = item => studentDirectory.list().find(student=>student.id===item.student)?.name || item.studentName || item.visitor || 'Visitante';
+ const productStatus = (item,quantity) => quantity===0 ? '<span class="status late">Esgotado</span>' :
+  quantity<=item.minimum ? '<span class="status wait">Estoque baixo</span>' : '<span class="status">Disponível</span>';
+ const contractStatus = item => !item.signed ? 'Aguardando assinatura' : (item.model.type==='Projeto'?item.end<today():item.end<=today()) ? 'Encerrado' : item.start>today() ? 'A iniciar' : 'Ativo';
+ const contractUrl = (kind,itemId) => new URL('#contratos/'+kind+'/'+encodeURIComponent(itemId),location.href).href;
+ const contractActions = item => ['contract-view','collection',...(item.model.type==='Projeto'?['project-dates']:[]),
+  ...(!item.signed?['signature-link','send-contract']:[])].map(action=>button(action,{
+   'contract-view':'Ver contrato',collection:'Cobranças','project-dates':'Ajustar vigência',
+   'signature-link':'Copiar link de assinatura','send-contract':'Enviar contrato'
+  }[action],item.id)).join(' ');
+
+ function dialog(title,body,label,submit) {
+  const popup = document.createElement('dialog');
+  popup.className = 'commerce-dialog';
+  popup.setAttribute('aria-label',title);
+  popup.innerHTML = `<h2>${title}</h2><form>${body}<p class="commerce-error" role="alert" hidden></p>
+   <div class="dialog-actions"><button type="button" class="btn" data-close>${submit?'Cancelar':'Fechar'}</button>
+   ${submit?`<button class="btn primary">${label}</button>`:''}</div></form>`;
+  document.body.append(popup);
+  popup.querySelector('[data-close]').onclick = ()=>popup.close();
+  popup.addEventListener('close',()=>popup.remove(),{once:true});
+  popup.querySelector('form').onsubmit = event=>{
+   event.preventDefault();
+   if (!submit) return;
+   const error = popup.querySelector('[role="alert"]');
+   let issue;
+   try { issue = submit(new FormData(event.currentTarget)); }
+   catch { issue = 'Não foi possível concluir a operação neste navegador.'; }
+   if (!issue) popup.close();
+   else { error.textContent = issue; error.hidden = false; }
+  };
+  popup.showModal();
+  return popup;
+ }
+
+ function copyLink(kind,itemId,notify) {
+  const url = contractUrl(kind,itemId);
+  const popup = dialog('Compartilhar link',`<label>Link do protótipo<input data-link readonly value="${html(url)}"></label>
+   <p class="muted">Contratos criados nesta demonstração ficam disponíveis no navegador em que foram registrados.</p>
+   <div class="section-tools"><button type="button" class="btn primary" data-copy>Copiar</button><a href="${html(url)}" target="_blank" rel="noopener">Abrir link</a></div>`);
+  popup.querySelector('[data-copy]').onclick = async ()=>{
+   const field = popup.querySelector('[data-link]');
+   try { await navigator.clipboard.writeText(url); notify('Link copiado.'); }
+   catch { field.select(); notify('Link selecionado para copiar.'); }
+  };
+ }
+
+ function editProduct(product,finish) {
+  const unit = activeUnit();
+  dialog(product?'Editar produto':'Novo produto',
+   input('name','Nome do produto',product?.name,'text','required maxlength="100"')+
+   `<div class="commerce-fields">${input('price','Preço de venda (R$)',product?product.price/100:'','number','required min="0.01" max="100000" step="0.01"')}
+   ${input('cost','Custo unitário (R$)',product?product.cost/100:'','number','required min="0" max="100000" step="0.01"')}
+   ${product || !unit?'':input('stock','Estoque inicial • '+html(unit.name),0,'number','required min="0" max="100000" step="1"')}
+   ${input('minimum','Avisar a partir de (unidades)',product?.minimum ?? 3,'number','required min="0" max="100000" step="1"')}</div>`,
+   'Salvar produto',data=>{
+    const state = load();
+    const name = data.get('name').trim();
+    if (!name) return 'Informe o nome do produto.';
+    const current = state.products.find(item=>item.id===product?.id);
+    const updated = {id:current?.id || id(),name,price:Math.round(Number(data.get('price'))*100),
+     cost:cents(data.get('cost')),stocks:current?.stocks || (unit?{[unit.id]:Number(data.get('stock'))}:{}),minimum:Number(data.get('minimum'))};
+    state.products = current ? state.products.map(item=>item.id===current.id?updated:item) : [...state.products,updated];
+    finish(state,'Produto salvo.');
+   });
+ }
+
+ function replenish(product,finish) {
+  const unit = activeUnit();
+  if (!unit) return;
+  dialog('Repor estoque',`<p>${html(product.name)} · ${html(unit.name)}</p>`+input('quantity','Unidades recebidas',1,'number','required min="1" max="100000" step="1"'),'Registrar entrada',data=>{
+   const state = load();
+   const current = state.products.find(item=>item.id===product.id);
+   current.stocks[unit.id] = stockAt(current,unit.id)+Number(data.get('quantity'));
+   finish(state,'Estoque atualizado.');
+  });
+ }
+
+ function newSale(finish,selectedStudent,unit=activeUnit()) {
+  const products = unit ? load().products.filter(item=>stockAt(item,unit.id)>0) : [];
+  const gross = data=>products.reduce((total,item)=>total+Number(data.get('quantity-'+item.id) || 0)*item.price,0);
+  const units = studioDirectory.units();
+  if (!unit) {dialog('Nova venda','<p>Cadastre uma unidade antes de registrar vendas.</p>');return;}
+  const unitPicker = select('unit','Unidade da venda',units,unit.id);
+  const switchUnit = popup=>{
+   popup.querySelector('form').elements.unit.onchange = event=>{
+    const next = units.find(item=>item.id===event.target.value);
+    if (!next) {event.target.value=unit.id;return;}
+    popup.close();
+    newSale(finish,selectedStudent,next);
+   };
+  };
+  if (!products.length) {
+   switchUnit(dialog('Nova venda',unitPicker+'<p>Nenhum produto disponível nesta unidade.</p>'));
+   return;
+  }
+  const popup = dialog('Nova venda',
+   unitPicker+(selectedStudent?'':select('buyer','Comprador',choices(['Aluno','Visitante']),'Aluno'))+
+   select('student','Aluno',studentDirectory.list(),selectedStudent)+input('visitor','Nome do visitante (opcional)','','text','maxlength="120"')+
+   `<fieldset><legend>Produtos</legend>${products.map(item=>input('quantity-'+item.id,
+    `${html(item.name)} · ${money(item.price)} (${stockAt(item,unit.id)} disponíveis)`,0,'number',`required min="0" max="${stockAt(item,unit.id)}" step="1"`)).join('')}</fieldset>`+
+   paymentFields(methods),'Confirmar venda',data=>{
+    const state = load();
+    const visitor = data.get('buyer')==='Visitante';
+    const student = !visitor && studentDirectory.list().find(item=>item.id===data.get('student'));
+    if (!visitor && !student) return 'Selecione um aluno.';
+    const lines = products.map(item=>({product:state.products.find(entry=>entry.id===item.id),quantity:Number(data.get('quantity-'+item.id))})).filter(line=>line.quantity>0);
+    if (!lines.length) return 'Informe a quantidade de pelo menos um produto.';
+    if (lines.some(({product,quantity})=>!product || !Number.isSafeInteger(quantity) || quantity>stockAt(product,unit.id))) return 'O estoque mudou. Abra uma nova venda e confira as quantidades.';
+    if (lines.some(({product})=>product.price!==products.find(item=>item.id===product.id).price)) return 'O preço mudou. Abra uma nova venda para conferir o total.';
+    const items = lines.map(({product,quantity})=>({id:product.id,name:product.name,quantity,price:product.price,cost:product.cost}));
+    const payment = readPayment(data,gross(data),methods);
+    if (payment.error) return payment.error;
+    for (const {product,quantity} of lines) product.stocks[unit.id] -= quantity;
+    state.sales.unshift({id:id(),date:today(),unit:unit.id,student:student?.id || null,studentName:student?.name,
+     visitor:visitor?(data.get('visitor') || '').trim() || 'Visitante':null,...payment,items});
+    salesUnit = unit.id;
+    finish(state,'Venda registrada e estoque atualizado.');
+   });
+  const form = popup.querySelector('form');
+  switchUnit(popup);
+  trackPayment(form,gross,()=>methods,()=>{
+   const visitor = form.elements.buyer?.value==='Visitante';
+   form.elements.student.disabled = visitor;
+   form.elements.student.closest('label').hidden = visitor;
+   form.elements.visitor.disabled = !visitor;
+   form.elements.visitor.closest('label').hidden = !visitor;
+  });
+ }
+
+ function cancelSale(sale,finish) {
+  dialog('Cancelar venda','<p>Confirme o cancelamento após receber os produtos de volta. As unidades retornam ao estoque.</p>','Cancelar venda',()=>{
+   const state = load();
+   const current = state.sales.find(item=>item.id===sale.id);
+   if (current.cancelled) return 'Esta venda já foi cancelada.';
+   for (const item of current.items) {
+    const product = state.products.find(product=>product.id===item.id);
+    product.stocks[current.unit] = stockAt(product,current.unit)+item.quantity;
+   }
+   current.cancelled = today();
+   finish(state,'Venda cancelada e estoque atualizado.');
+  });
+ }
+
+ function salesTable(sales,manage) {
+  return table(['Data',...(manage?['Comprador']:['Unidade']),'Itens','Pagamento','Total','Situação',...(manage?['Ações']:[])],sales.map(sale=>[
+   date(sale.date),manage?html(studentName(sale)):html(studioDirectory.units().find(unit=>unit.id===sale.unit)?.name || 'Unidade anterior'),
+   sale.items.map(item=>`${item.quantity} × ${html(item.name)}`).join('<br>'),paymentLabel(sale),
+   money(sale.total)+(sale.discount?`<br><small>Desconto ${money(sale.discount)} · ${html(sale.reason)}</small>`:''),
+   sale.cancelled?'<span class="status open">Cancelada</span>':'<span class="status">Confirmada</span>',
+   ...(manage?[sale.cancelled?'':button('sale-cancel','Cancelar venda',sale.id)]:[])
+  ]));
+ }
+
+ function editModel(model,finish) {
+  const classes = studioDirectory.classes();
+  dialog(model?'Editar modelo de contrato':'Novo modelo de contrato',
+   input('name','Nome do modelo',model?.name,'text','required maxlength="120"')+
+   `<div class="commerce-fields">${select('type','Tipo de aula',choices(['Regular','Projeto']),model?.type)}
+   ${input('weekly','Aulas por semana',model?.weekly ?? 1,'number','required min="1" max="99" step="1"')}
+   ${input('months','Validade em meses',model?.months ?? 1,'number','required min="1" max="120" step="1"')}
+   ${input('price','Valor total do período (R$)',model?model.price/100:'','number','required min="0" max="100000" step="0.01"')}
+   ${input('installments','Máximo de parcelas no crédito',model?.installments ?? 1,'number','required min="1" max="24" step="1"')}</div>
+   <fieldset><legend>Formas de pagamento</legend>${methods.map(method=>check('method',method,model?.methods.includes(method),method)).join('')}</fieldset>
+   ${check('annual','Plano anual (12 meses, somente crédito parcelado)',model && isAnnual(model))}
+   ${check('monthly','Gerar cobranças mensais em aberto',model?.monthly)}
+   ${check('active','Ativo para venda',model?.active ?? true)}${check('online','Disponível no autoatendimento',model?.online)}
+   ${check('renew','Renovação automática',model?.renew)}
+   <fieldset><legend>Turmas elegíveis</legend><p class="muted">Sem seleção, o plano contempla todas as turmas do tipo escolhido.</p>
+   <div class="commerce-classes">${classes.map(item=>check('class',item.name,model?.classes.includes(item.id),item.id)).join('')}</div></fieldset>
+   <label>Cláusulas do contrato<textarea name="terms" required maxlength="8000" rows="10">${html(model?.terms)}</textarea></label>
+   <p class="muted">O contrato do aluno inclui estas cláusulas e um resumo com vigência, valor e pagamento.</p>`,
+   'Salvar modelo',data=>{
+    const state = load();
+    const name = data.get('name').trim(), terms = data.get('terms').trim();
+    const paymentMethods = data.getAll('method'), eligible = data.getAll('class');
+    const type = data.get('type');
+    if (!name || !terms) return 'Informe o nome e o texto do contrato.';
+    const annual = type==='Regular' && (data.has('annual') || Number(data.get('months'))===12);
+    if (data.has('annual') && type!=='Regular') return 'O plano anual é para aulas regulares.';
+    if (!annual && !paymentMethods.length) return 'Escolha pelo menos uma forma de pagamento.';
+    if (eligible.some(classId=>classes.find(item=>item.id===classId)?.type!==(type==='Projeto'?'project':'regular'))) return 'Selecione apenas turmas do tipo escolhido.';
+    const updated = {id:model?.id || id(),name,terms,type,classes:eligible,methods:annual?[credit]:paymentMethods,
+     annual,monthly:!annual && data.has('monthly'),weekly:Number(data.get('weekly')),months:annual?12:Number(data.get('months')),price:cents(data.get('price')),
+     installments:annual?12:paymentMethods.includes(credit)?Number(data.get('installments')):1,
+     active:data.has('active'),online:data.has('online'),renew:data.has('renew')};
+    state.models = model ? state.models.map(item=>item.id===model.id?updated:item) : [...state.models,updated];
+    finish(state,'Modelo salvo.');
+   });
+ }
+
+ function addMonths(start,months) {
+  const [year,month,day] = start.split('-').map(Number);
+  const end = new Date(year,month-1+months,1);
+  const lastDay = new Date(end.getFullYear(),end.getMonth()+1,0).getDate();
+  end.setDate(Math.min(day,lastDay));
+  return end.toLocaleDateString('sv-SE');
+ }
+
+ function installmentsFor(item) {
+  const creditAmount = item.parts.find(part=>part.method===credit)?.amount || 0;
+  const monthly = item.model.monthly;
+  const amount = monthly ? item.total : creditAmount;
+  const count = monthly ? item.model.months : item.installments;
+  if (!amount || (!monthly && count<2)) return [];
+  const share = Math.floor(amount/count), extra = amount%count;
+  return Array.from({length:count},(_,index)=>({
+   due:addMonths(item.start,index),amount:share+(index<extra?1:0),
+   status:monthly?'Pendente':item.status==='Pago'?'No cartão':'Aguardando pagamento'
+  })).filter(charge=>charge.amount>0);
+ }
+
+ function manageCollection(contract,finish) {
+  const charges = contract.charges || [];
+  const pending = charges.filter(charge=>charge.status==='Pendente');
+  const purchasePending = !contract.model.monthly && contract.status==='Pendente';
+  const action = pending.length ? 'Registrar recebimento da parcela' : purchasePending?'Confirmar pagamento':'';
+  dialog('Cobranças do contrato',`<p><strong>${html(contract.model.name)}</strong> · ${money(contract.total ?? contract.model.price)}</p>
+   <p>${html(contract.channel || 'Presencial')} · ${contract.model.monthly?'Cobrança mensal':html(contract.status || 'Situação não registrada')}</p>
+   ${charges.length?table(['Vencimento','Valor','Situação'],charges.map(charge=>[date(charge.due),money(charge.amount),html(charge.status)])):''}
+   ${pending.length?select('due','Parcela',pending.map(charge=>({id:charge.due,name:date(charge.due)+' · '+money(charge.amount)}))):''}`,action,
+   action?data=>{
+    const state = load(), current = state.contracts.find(item=>item.id===contract.id);
+    if (current.model.monthly) {
+     const charge = current.charges.find(item=>item.due===data.get('due') && item.status==='Pendente');
+     if (!charge) return 'Esta parcela já foi atualizada.';
+     charge.status = 'Pago';
+    } else {
+     current.status='Pago';
+     for (const charge of current.charges) charge.status='No cartão';
+    }
+    if (current.model.monthly && current.charges.every(charge=>charge.status==='Pago')) current.status='Pago';
+    finish(state,'Recebimento registrado na demonstração.');
+   }:undefined);
+ }
+
+ function adjustProject(contract,finish) {
+  const project = studioDirectory.classes().find(item=>item.id===contract.classId);
+  const popup = dialog('Ajustar vigência do projeto',
+   `<p>${html(project?.name || contract.model.name)}</p>`+
+   input('start','Início',contract.start,'date')+input('end','Fim',contract.end,'date')+
+   input('reason','Motivo da alteração','','text','required maxlength="150"')+
+   (project?'<button type="button" class="btn" data-project-dates>Usar datas atuais da turma</button>':''),
+   'Salvar datas',data=>{
+    const state = load(), current = state.contracts.find(item=>item.id===contract.id);
+    const start=data.get('start'), end=data.get('end'), reason=data.get('reason').trim();
+    if (!start || !end || end<start || !reason) return 'Confira as datas e o motivo.';
+    if (start===current.start && end===current.end) return 'Altere pelo menos uma das datas.';
+    (current.dateChanges ??= []).push({start:current.start,end:current.end,nextStart:start,nextEnd:end,date:today(),reason});
+    current.start=start;
+    current.end=end;
+    finish(state,'Vigência atualizada. As datas anteriores ficaram no histórico.');
+   });
+  if (project) popup.querySelector('[data-project-dates]').onclick = ()=>{
+   const {elements} = popup.querySelector('form');
+   elements.start.value=project.from;
+   elements.end.value=project.until;
+  };
+ }
+
+ function sendContract(contract,finish) {
+  const student = studentDirectory.list().find(item=>item.id===contract.student);
+  const guardian = studentDirectory.guardians().find(item=>item.id===student?.guardianId);
+  dialog('Enviar contrato',`<p class="muted">Demonstração de envio por e-mail e WhatsApp.</p>`+
+   input('email','E-mail',student?.email,'email','')+
+   input('phone','WhatsApp',guardian?.phone || student?.phone,'tel','')+
+   `<p class="muted">Preencha um ou os dois destinos e confira se pertencem a quem vai assinar.</p>`,
+   'Simular envio',data=>{
+    const email=data.get('email').trim(), phone=data.get('phone').trim();
+    if (!email && !phone) return 'Informe um destinatário.';
+    if (phone && !/^\d{10,15}$/.test(phone.replace(/\D/g,''))) return 'Confira o número de WhatsApp.';
+    const state = load(), current = state.contracts.find(item=>item.id===contract.id);
+    (current.deliveries ??= []).push({date:today(),email,phone});
+    finish(state,'Simulação de envio registrada.');
+   });
+ }
+
+ function newContract(model,finish,notify,online=false) {
+  const students = studentDirectory.list();
+  const guards = studentDirectory.guardians(students);
+  const projects = studioDirectory.classes().filter(item=>item.type==='project' && (!model.classes.length || model.classes.includes(item.id)));
+  const project = model.type==='Projeto', annual = isAnnual(model);
+  const allowed = payableMethods(model,online);
+  if (!allowed.length) return dialog('Gerar contrato','<p>Nenhuma forma de pagamento disponível neste canal.</p>');
+  const popup = dialog(online?'Contratar plano':'Gerar contrato',
+   `<p><strong>${html(model.name)}</strong> · ${money(model.price)}</p>`+
+   select('student','Aluno',students)+input('signer','Nome de quem vai assinar')+
+   (project?select('project','Turma do projeto',projects):'')+
+   input('start','Início da vigência',today(),'date')+
+   (project?input('end','Fim da vigência','','date'):'')+
+   (online?'':select('channel','Canal de pagamento',choices(['Presencial','Online']),'Presencial'))+
+   (model.renew?check('renew','Autorizar renovação automática (demonstração)')+'<p class="muted">Quando integrada, a recorrência dependerá da autorização e do cadastro do cartão na plataforma de pagamento.</p>':'')+
+   paymentFields(allowed,{pending:!model.monthly,discount:!online,maxInstallments:annual?12:model.installments,minInstallments:annual?2:1}),
+   'Gerar contrato',data=>{
+    const state = load();
+    const current = state.models.find(item=>item.id===model.id);
+    const student = students.find(item=>item.id===data.get('student'));
+    const signer = data.get('signer').trim();
+    if (!current?.active || (online && !current.online)) return 'Este plano está indisponível para contratação.';
+    if (!student || !signer) return 'Informe o aluno e quem vai assinar.';
+    if (JSON.stringify(current)!==JSON.stringify(model)) return 'O modelo mudou. Abra uma nova contratação.';
+    const channel = online?'Online':data.get('channel');
+    const payment = readPayment(data,current.price,allowed);
+    if (payment.error) return payment.error;
+    if (channel==='Online' && payment.parts.some(part=>!payableMethods(current,true).includes(part.method))) return 'No canal online, use Pix ou cartão de crédito.';
+    const creditPart = payment.parts.find(part=>part.method===credit);
+    const installments = creditPart?Number(data.get('installments') || 1):1;
+    if (annual && (!creditPart || installments<2 || installments>12)) return 'O plano anual exige pagamento parcelado no crédito.';
+    const start = data.get('start');
+    const end = project?data.get('end'):addMonths(start,annual?12:current.months);
+    const classId = project?data.get('project'):null;
+    if (!start || !end || end<start || (project && !projects.some(item=>item.id===classId))) return 'Confira a turma e as datas de vigência.';
+    const contract = {id:id(),model:structuredClone(current),student:student.id,studentName:student.name,
+     signer,installments,start,end,classId,channel,renew:current.renew && data.has('renew'),...payment};
+    if (current.monthly && contract.total>0) contract.status='Pendente';
+    contract.charges = installmentsFor(contract);
+    state.contracts.unshift(contract);
+    finish(state,'Contrato gerado.');
+    popup.addEventListener('close',()=>copyLink('assinar',contract.id,notify),{once:true});
+   });
+  const form = popup.querySelector('form');
+  form.elements.student.onchange = ()=>{
+   const student = students.find(item=>item.id===form.elements.student.value);
+   form.elements.signer.value = guards.find(item=>item.id===student?.guardianId)?.name || student?.name || '';
+  };
+  if (project) form.elements.project.onchange = ()=>{
+   const item = projects.find(entry=>entry.id===form.elements.project.value);
+   form.elements.start.value = item?.from || '';
+   form.elements.end.value = item?.until || '';
+  };
+  trackPayment(form,()=>model.price,()=>allowed);
+ }
+
+ function contractBody(item,internal=true) {
+  const model = item.model;
+  return `<p><strong>${html(model.name)}</strong></p><p>Aluno ${html(item.studentName)} · Assinante ${html(item.signer)}</p>
+   <p>${html(model.type)} · ${model.weekly} aula(s) por semana · ${date(item.start)} até o vencimento em ${date(item.end)}</p>
+   <p>${money(item.total ?? model.price)}${item.discount?` · Desconto de ${money(item.discount)} sobre ${money(item.base)}`:''}
+    · ${item.installments>1?`Crédito em ${item.installments} parcelas · `:''}Renovação automática ${(item.renew ?? model.renew)?'autorizada':'desativada'}</p>
+   <p>${paymentLabel(item)}</p>
+   <p class="commerce-terms">${html(model.terms)}</p><p><strong>${contractStatus(item)}</strong></p>
+   ${item.dateChanges?.length?'<h3>Histórico de vigência</h3>'+item.dateChanges.map(change=>`<p>${date(change.start)} a ${date(change.end)} → ${date(change.nextStart)} a ${date(change.nextEnd)} · ${html(change.reason)}</p>`).join(''):''}
+   ${internal && item.deliveries?.length?`<p><strong>Envios simulados</strong></p>${item.deliveries.map(send=>`<p>${date(send.date)} · ${[send.email,send.phone].filter(Boolean).map(html).join(' · ')}</p>`).join('')}`:''}`;
+ }
+
+ function contractsTable(contracts,manage) {
+  return table([...(manage?['Aluno']:[]),'Plano','Vencimento','Situação','Ações'],contracts.map(item=>[
+   ...(manage?[html(studentName(item))]:[]),html(item.model.name),date(item.end),contractStatus(item),contractActions(item)
+  ]));
+ }
+
+ function dailySales(sales,value) {
+  const daySales = sales.filter(sale=>sale.date===value);
+  const confirmed = daySales.filter(sale=>!sale.cancelled);
+  const items = new Map();
+  let revenue = 0, cost = 0, units = 0;
+  for (const sale of confirmed) {
+   revenue += sale.total;
+   for (const item of sale.items) {
+    const subtotal = items.get(item.id) || {name:item.name,quantity:0,total:0};
+    subtotal.quantity += item.quantity;
+    subtotal.total += item.price*item.quantity;
+    items.set(item.id,subtotal);
+    units += item.quantity;
+    cost += item.cost*item.quantity;
+   }
+  }
+  const totals = [['Vendas confirmadas',confirmed.length],['Unidades vendidas',units],
+   ['Total vendido',money(revenue)],['Custo dos itens vendidos',money(cost)]];
+  const summary = totals.map(([label,total])=>`<div><span>${label}</span><strong>${total}</strong></div>`).join('');
+  return `<div class="commerce-day-totals">${summary}</div>
+   <h3>Produtos vendidos</h3>${items.size?table(['Produto','Unidades vendidas','Subtotal sem descontos'],[...items.values()]
+    .sort((a,b)=>b.quantity-a.quantity || a.name.localeCompare(b.name,'pt-BR'))
+    .map(item=>[html(item.name),item.quantity,money(item.total)])):'<p class="empty">Nenhum produto vendido nesta data.</p>'}
+   ${daySales.length?'<h3>Movimentações do dia</h3>'+salesTable(daySales,true):''}`;
+ }
+
+ function render(root,route,notify,refresh,pageIcon) {
+  const state = load();
+  const [,flow,itemId] = location.hash.slice(1).split('/');
+  const finish = (next,message)=>{store(next);refresh();notify(message);};
+  const heading = (title,subtitle,action='')=>`<div class="title"><div><h1 class="page-title">${uiIcon(pageIcon)}${title}</h1><p>${subtitle}</p></div>${action}</div>`;
+  if (route==='produtos') {
+   const unit = activeUnit();
+   const currentDate = today();
+   const value = salesDate || currentDate;
+   root.innerHTML = heading('Vendas e estoque','Veja o que saiu no dia e registre as vendas da recepção.',
+    `<div class="commerce-header-actions"><a class="btn" href="#produtos" data-jump-stock>Ver estoque</a>${button('sale-new','Registrar venda','',true)}</div>`)+
+    section('Vendas do dia',`<div class="section-tools"><label>Unidade <select data-sales-unit>${options(studioDirectory.units(),unit?.id)}</select></label>
+     <label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
+     ${button('sales-today','Hoje')}</div>${unit?dailySales(state.sales.filter(sale=>sale.unit===unit.id),value):'<p class="empty">Cadastre uma unidade para controlar o estoque.</p>'}`)+
+    `<section class="panel commerce-panel" tabindex="-1" data-stock><div class="panel-title"><h2>Estoque</h2>${button('product-new','Novo produto')}</div>`+
+    table(['Produto','Venda','Custo','Em estoque','Situação','Ações'],state.products.map(item=>[
+     html(item.name),money(item.price),money(item.cost),stockAt(item,unit?.id),productStatus(item,stockAt(item,unit?.id)),
+     button('product-edit','Editar',item.id)+' '+(unit?button('product-stock','Repor estoque',item.id):'')
+    ]))+'</section>';
+   root.querySelector('[data-jump-stock]').onclick = event=>{
+    event.preventDefault();
+    root.querySelector('[data-stock]').focus({preventScroll:true});
+    root.querySelector('[data-stock]').scrollIntoView({block:'start'});
+   };
+   root.querySelector('[data-sales-date]').onchange = event=>{
+    salesDate = event.target.validity.valid ? event.target.value : '';
+    refresh();
+    root.querySelector('[data-sales-date]').focus();
+   };
+   root.querySelector('[data-sales-unit]').onchange = event=>{
+    salesUnit = event.target.value;
+    refresh();
+    root.querySelector('[data-sales-unit]').focus();
+   };
+  } else if (flow==='assinar') {
+   const item = state.contracts.find(entry=>entry.id===itemId);
+   root.innerHTML = heading('Assinatura de contrato','Demonstração de assinatura no navegador.')+
+    (item?section('Contrato do aluno',contractBody(item,false)+(item.signed?'':`<form data-signature>
+     ${check('agree','Li e concordo com as condições deste contrato.')}
+     <button class="btn primary">Assinar contrato</button><p class="commerce-error" role="alert" hidden></p></form>`)):
+     section('Contrato indisponível','<p>Abra o link no navegador em que o contrato foi gerado.</p>'));
+   const form = root.querySelector('[data-signature]');
+   if (form) form.onsubmit = event=>{
+    event.preventDefault();
+    const error = form.querySelector('[role="alert"]');
+    if (!form.elements.agree.checked) {error.hidden=false;error.textContent='Confirme a leitura e a concordância.';return;}
+    const latest = load(), contract = latest.contracts.find(entry=>entry.id===itemId);
+    if (!contract) {refresh();return;}
+    contract.signed ||= new Date().toISOString();
+    try { finish(latest,'Assinatura registrada na demonstração.'); }
+    catch {error.hidden=false;error.textContent='Não foi possível registrar a assinatura.';}
+   };
+  } else if (flow==='comprar') {
+   const model = state.models.find(item=>item.id===itemId && item.active && item.online);
+   const available = model && payableMethods(model,true).length;
+   root.innerHTML = heading('Contratação online','Demonstração de autoatendimento para alunos cadastrados.')+
+    (model?section(html(model.name),`<p>${money(model.price)} · ${model.weekly} aula(s) por semana · ${model.months} mês(es)</p>
+     <p class="commerce-terms">${html(model.terms)}</p>${available?button('online-new','Contratar',model.id,true):'<p>Este plano não tem Pix ou crédito disponível para contratação online.</p>'}`):
+     section('Plano indisponível','<p>Este modelo não está disponível para contratação online.</p>'));
+  } else {
+   root.innerHTML = heading('Contratos','Configure os modelos e acompanhe os contratos de alunos.',button('model-new','Novo modelo','',true))+
+    section('Modelos de contrato',table(['Modelo','Tipo','Frequência','Validade','Valor','Venda','Ações'],state.models.map(model=>[
+     html(model.name),html(model.type),`${model.weekly} / semana`,`${model.months} mês(es)`,money(model.price),
+     model.active?(model.online?'Recepção e online':'Recepção'):'Inativo',
+     button('model-preview','Ver cláusulas',model.id)+' '+button('model-edit','Editar',model.id)+' '+(model.active?button('contract-new','Gerar contrato',model.id):'')+
+      ' '+(model.active && model.online?button('sale-link','Copiar link de venda',model.id):'')
+    ])))+section('Contratos de alunos',`<div class="section-tools">
+     <label>Modelo <select data-model-filter><option value="">Todos</option>${options(state.models,modelFilter)}</select></label>
+     <label>Situação <select data-status-filter><option value="">Todas</option>${options(choices(['Aguardando assinatura','A iniciar','Ativo','Encerrado']),statusFilter)}</select></label>
+     </div><div data-contract-list></div>`);
+   const modelSelect = root.querySelector('[data-model-filter]');
+   const statusSelect = root.querySelector('[data-status-filter]');
+   const list = root.querySelector('[data-contract-list]');
+   function filterContracts() {
+    modelFilter = modelSelect.value;
+    statusFilter = statusSelect.value;
+    list.innerHTML = contractsTable(state.contracts.filter(item=>
+     (!modelFilter || item.model.id===modelFilter) && (!statusFilter || contractStatus(item)===statusFilter)),true);
+   }
+   modelSelect.onchange = statusSelect.onchange = filterContracts;
+   filterContracts();
+  }
+  for (const area of root.children) area.addEventListener('click',event=>{
+   const control = event.target.closest('[data-commerce]');
+   if (!control) return;
+   const {commerce:action,item} = control.dataset;
+   const product = state.products.find(entry=>entry.id===item);
+   const model = state.models.find(entry=>entry.id===item);
+   const contract = state.contracts.find(entry=>entry.id===item);
+   if (action==='product-new' || action==='product-edit') editProduct(product,finish);
+   if (action==='product-stock') replenish(product,finish);
+   if (action==='sales-today') { salesDate=''; refresh(); root.querySelector('[data-sales-date]').focus(); }
+   if (action==='sale-new') newSale((next,message)=>{salesDate='';finish(next,message);});
+   if (action==='sale-cancel') cancelSale(state.sales.find(entry=>entry.id===item),finish);
+   if (action==='model-new' || action==='model-edit') editModel(model,finish);
+   if (action==='model-preview') dialog('Cláusulas do modelo',`<p><strong>${html(model.name)}</strong></p><div class="commerce-terms">${html(model.terms)}</div>`);
+   if (action==='contract-new' || action==='online-new') newContract(model,finish,notify,action==='online-new');
+   if (action==='sale-link') copyLink('comprar',model.id,notify);
+   if (action==='signature-link') copyLink('assinar',contract.id,notify);
+   if (action==='contract-view') dialog('Contrato do aluno',contractBody(contract));
+   if (action==='collection') manageCollection(contract,finish);
+   if (action==='project-dates') adjustProject(contract,finish);
+   if (action==='send-contract') sendContract(contract,finish);
+  });
+ }
+
+ function renderStudent(root,student,notify,refresh,refreshMenu) {
+  const state = load();
+  const finish = (next,message)=>{store(next);refresh();refreshMenu();notify(message);};
+  const contracts = state.contracts.filter(item=>item.student===student.id);
+  root.innerHTML = `<h2>Contratos</h2>${contractsTable(contracts,false)}
+   <div class="section-tools"><h2>Compras de produtos</h2>${button('sale-new','Registrar venda')}</div>
+   ${salesTable(state.sales.filter(item=>item.student===student.id),false)}`;
+  for (const control of root.querySelectorAll('[data-commerce]')) control.onclick = ()=>{
+   const {commerce:action,item} = control.dataset;
+   const contract = contracts.find(entry=>entry.id===item);
+   if (action==='sale-new') newSale(finish,student.id);
+   if (action==='signature-link') copyLink('assinar',item,notify);
+   if (action==='contract-view') dialog('Contrato do aluno',contractBody(contract));
+   if (action==='collection') manageCollection(contract,finish);
+   if (action==='project-dates') adjustProject(contract,finish);
+   if (action==='send-contract') sendContract(contract,finish);
+  };
+ }
+
+ function planPayment(plan,savePayment) {
+  const annual = plan.type==='annual';
+  const allowed = annual?[credit]:methods;
+  const popup = dialog('Registrar pagamento do plano',`<p>${html(plan.name)} · ${money(plan.price)}</p>`+
+   paymentFields(allowed,{maxInstallments:annual?12:1,minInstallments:annual?2:1}),'Registrar pagamento',data=>{
+    const payment = readPayment(data,plan.price,allowed);
+    if (payment.error) return payment.error;
+    const installments = Number(data.get('installments') || 1);
+    if (annual && (!payment.parts.length || installments<2 || installments>12)) return 'O plano anual exige pagamento parcelado no crédito.';
+    return savePayment({...payment,installments});
+   });
+  trackPayment(popup.querySelector('form'),()=>plan.price,()=>allowed);
+ }
+
+ function renderPortal(root,student,notify,refresh) {
+  const contracts = load().contracts.filter(item=>item.student===student && item.signed);
+  if (!contracts.length) {root.hidden=true;return;}
+  root.innerHTML = '<h2>Cobranças dos contratos</h2>'+contracts.map(item=>`<h3>${html(item.model.name)}</h3>`+
+   (item.charges?.length?table(['Vencimento','Valor','Situação','Ações'],item.charges.map(charge=>[
+    date(charge.due),money(charge.amount),html(charge.status),charge.status==='Pendente' && payableMethods(item.model,true).length?
+     `<button type="button" class="btn" data-pay-contract="${html(item.id)}" data-due="${html(charge.due)}">Simular pagamento</button>`:''
+   ])):`<p>${money(item.total ?? item.model.price)} · ${html(item.status || 'Consulte a recepção')}</p>`)+
+   (!item.model.monthly && item.status==='Pendente' && item.channel==='Online'?
+    `<button type="button" class="btn" data-pay-contract="${html(item.id)}">Simular pagamento do contrato</button>`:'')).join('');
+  for (const control of root.querySelectorAll('[data-pay-contract]')) control.onclick = ()=>{
+   const item = contracts.find(entry=>entry.id===control.dataset.payContract);
+   const allowed = payableMethods(item.model,true);
+   const selected = item.charges.find(charge=>charge.due===control.dataset.due);
+   if (!selected) {
+    dialog('Simular pagamento do contrato',`<p>${money(item.total)} · ${paymentLabel(item)}${item.installments>1?` · ${item.installments} parcelas no crédito`:''}</p>`,
+     'Confirmar simulação',()=>{
+      const state=load(), current=state.contracts.find(entry=>entry.id===item.id && entry.student===student);
+      if (current?.status!=='Pendente') return 'Este pagamento já foi atualizado.';
+      current.status='Pago';
+      for (const charge of current.charges) charge.status='No cartão';
+      store(state);refresh();notify('Pagamento simulado.');
+     });
+    return;
+   }
+   const popup = dialog('Simular pagamento da parcela',`<p>Vencimento ${date(selected.due)} · ${money(selected.amount)}</p>`+
+    paymentFields(allowed,{discount:false}),'Confirmar simulação',data=>{
+     const state = load(), current = state.contracts.find(entry=>entry.id===item.id && entry.student===student);
+     const charge = current?.charges.find(entry=>entry.due===selected.due && entry.status==='Pendente');
+     if (!charge) return 'Esta parcela já foi atualizada.';
+     const payment = readPayment(data,charge.amount,allowed);
+     if (payment.error) return payment.error;
+     charge.status='Pago';
+     charge.parts=payment.parts;
+     if (current.charges.every(entry=>entry.status==='Pago')) current.status='Pago';
+     store(state);refresh();notify('Pagamento simulado.');
+    });
+   trackPayment(popup.querySelector('form'),()=>selected.amount,()=>allowed);
+  };
+ }
+
+ return {alerts,render,renderStudent,renderPortal,planPayment,paymentLabel};
+})();

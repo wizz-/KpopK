@@ -48,9 +48,10 @@ const planDirectory = (() => {
 
  function save(state,notify,update,message) {
   try { localStorage.setItem(key,JSON.stringify(state)); }
-  catch { notify('Não foi possível salvar neste navegador.'); return; }
+  catch { notify('Não foi possível salvar neste navegador.'); return false; }
   update();
   notify(message);
+  return true;
  }
 
  function modal(title,body,label,handler) {
@@ -119,12 +120,12 @@ const planDirectory = (() => {
  const bookings = () => load().bookings.filter(booking=>!booking.cancelled);
  const balance = (sale,state) => sale.credits-state.bookings.filter(booking=>booking.sale===sale.id && !booking.cancelled).length;
 
- function renderStudent(root,student,notify,refresh) {
+ function renderStudent(root,student,notify,refresh,selfService=false) {
   const state = load();
   const currentMonth = today().slice(0,7);
-  const sales = state.sales.filter(sale=>sale.student===student.id).sort((a,b)=>b.month.localeCompare(a.month));
-  root.innerHTML = `<div class="student-profile-heading"><h2>Planos do aluno</h2>
-   <button class="btn" id="assign-plan" type="button">Vincular plano</button></div>
+  const sales = state.sales.filter(sale=>sale.student===student.id && (!selfService || sale.type==='card')).sort((a,b)=>b.month.localeCompare(a.month));
+  root.innerHTML = `<div class="student-profile-heading"><h2>${selfService?'Check-in do Card':'Planos do aluno'}</h2>
+   ${selfService?'':'<button class="btn" id="assign-plan" type="button">Vincular plano</button>'}</div>
    ${sales.length ? `<ul class="student-history">${sales.map(sale=>{
     const valid = includesMonth(sale,currentMonth);
     const available = sale.type==='card' ? balance(sale,state) : 0;
@@ -132,15 +133,17 @@ const planDirectory = (() => {
     const period = sale.type==='annual' ? `${monthLabel(sale.month)} a ${monthLabel(lastMonth(sale))}` : monthLabel(sale.month);
     return `<li><div><strong>${clean(sale.name)}</strong><small>${summary(sale)} · ${period}
      · ${valid?'Vigente':sale.month>currentMonth?'Futuro':'Encerrado'}</small>
+     ${sale.payment && !selfService?`<p>Pago ${money(sale.payment.total)}${sale.payment.discount?` · Desconto ${money(sale.payment.discount)}`:''}<br>${commerce.paymentLabel(sale.payment)}</p>`:''}
      ${sale.type==='card'?`<p>${available} de ${sale.credits} créditos disponíveis</p>`:''}
      ${reservations.length?`<ul class="student-history">${reservations.map(booking=>`<li><div>${clean(booking.className)}
       <small>${dateLabel(booking.date)} · ${clean(booking.start)}${booking.cancelled?' · Cancelada':''}</small></div>
      ${!booking.cancelled && booking.date>=today()?`<button class="btn" type="button" data-cancel-card="${clean(booking.id)}">Cancelar reserva</button>`:''}
       </li>`).join('')}</ul>`:''}</div>
-     ${sale.type==='card' && available>0 && sale.month>=currentMonth?`<button class="btn primary" type="button" data-book-card="${clean(sale.id)}">Reservar aula</button>`:''}</li>`;
-   }).join('')}</ul>` : '<p class="muted">Nenhum plano vinculado.</p>'}`;
+     ${sale.type==='card' && available>0 && sale.month>=currentMonth?`<button class="btn primary" type="button" data-book-card="${clean(sale.id)}">${selfService?'Fazer check-in':'Reservar aula'}</button>`:''}
+     ${!selfService && !sale.payment?`<button class="btn" type="button" data-pay-plan="${clean(sale.id)}">Registrar pagamento</button>`:''}</li>`;
+   }).join('')}</ul>` : `<p class="muted">${selfService?'Nenhum Card vinculado.':'Nenhum plano vinculado.'}</p>`}`;
   const finish = (updated,close,message)=>save(updated,notify,()=>{close();refresh();},message);
-  root.querySelector('#assign-plan').onclick = ()=>modal('Vincular plano',`<div class="studio-fields">
+  if (!selfService) root.querySelector('#assign-plan').onclick = ()=>modal('Vincular plano',`<div class="studio-fields">
    <label>Plano *<select name="plan" required><option value="">Selecione</option>${state.plans.map(plan=>
     `<option value="${clean(plan.id)}">${clean(plan.name)} · ${summary(plan)}</option>`).join('')}</select></label>
    <label>Mês de início *<input name="month" type="month" required value="${currentMonth}"></label></div>`,'Vincular plano',(values,close)=>{
@@ -155,6 +158,15 @@ const planDirectory = (() => {
     updated.sales.push(sale);
     finish(updated,close,'Plano vinculado.');
    });
+  for (const control of root.querySelectorAll('[data-pay-plan]')) control.onclick = ()=>{
+   const sale = sales.find(item=>item.id===control.dataset.payPlan);
+   commerce.planPayment(sale,payment=>{
+    const updated = load(), current = updated.sales.find(item=>item.id===sale.id);
+    if (!current || current.payment) return 'Este plano já foi atualizado.';
+    current.payment=payment;
+    if (!save(updated,notify,refresh,'Pagamento do plano registrado.')) return 'Não foi possível registrar o pagamento.';
+   });
+  };
   root.querySelectorAll('[data-book-card]').forEach(button=>button.onclick = ()=>{
    const sale = sales.find(item=>item.id===button.dataset.bookCard);
    const minimum = sale.month===currentMonth?today():sale.month+'-01';

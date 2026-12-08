@@ -26,15 +26,19 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 .student-back .ui-icon,#new-student .ui-icon{margin-right:4px}
 .page-title{display:flex;align-items:center;gap:10px;font-family:var(--font-title);font-size:clamp(26px,3vw,38px);font-weight:600;line-height:1.15;letter-spacing:-.025em}
 .page-title>.ui-icon{width:.76em;height:.76em;color:#49651d}
+.nav-secondary{margin-top:10px;padding-top:8px;border-top:1px solid #393d36}
+.nav-secondary summary{padding:8px 11px;color:#d8ddd3;cursor:pointer;font-size:13px}
 @media(max-width:540px){.page-title{font-size:25px;gap:8px}}
 </style>
 <link rel="stylesheet" href="students.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="student-portal.css">
+<link rel="stylesheet" href="commerce.css">
 </head>
 <body>
 <header>
 <button class="icon" id="menu" aria-label="Alternar menu" aria-controls="sidebar" aria-expanded="true" data-ui-icon="menu"></button>
-<a class="brand" href="#dashboard"><img src="kpopk-logo.jpg" width="1081" height="1351" alt="KpopK Hub"></a>
+<a class="brand" href="#agenda"><img src="kpopk-logo.jpg" width="1081" height="1351" alt="KpopK Hub"></a>
 <div class="search"><input id="search" type="search" placeholder="Buscar no sistema..." aria-label="Buscar no sistema" autocomplete="off"><kbd>Ctrl + K</kbd><div id="results" class="results" hidden></div></div>
 <button class="icon" aria-label="Aprovações pendentes" data-go="aprovacoes" data-ui-icon="bell"></button>
 <button class="profile" data-action="perfil" aria-label="Perfil de Fernanda Martins"><span class="avatar">FM</span><span class="profile-copy"><b>Fernanda Martins</b><small>Administradora</small></span></button>
@@ -48,20 +52,28 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <script src="students.js"></script>
 <script src="studio.js"></script>
 <script src="plans.js"></script>
+<script src="student-portal.js"></script>
+<script src="commerce.js"></script>
 <script>
 'use strict';
 for (const button of document.querySelectorAll('[data-ui-icon]')) {
  button.innerHTML = uiIcon(button.dataset.uiIcon);
 }
-const sections = [
- ['alunos','users','Alunos'],['professores','contact-round','Professores'],['modalidades','layers','Modalidades'],['agenda','calendar-days','Agenda'],['grade','layout-grid','Grade'],
- ['turmas','layers','Turmas'],['estrutura','building-2','Unidades e salas'],
- ['minhas-aulas','calendar-days','Minhas aulas'],
- ['dashboard','layout-dashboard','Dashboard'],['financeiro','wallet','Financeiro'],['planos','wallet','Planos'],['administrativo','briefcase-business','Administrativo'],
+const studioSections = [
+ ['agenda','calendar-days','Agenda'],['alunos','users','Alunos'],['minhas-aulas','calendar-days','Minhas aulas'],
+ ['produtos','layers','Vendas e estoque'],['contratos','file-text','Contratos'],['planos','wallet','Planos'],
+ ['area-do-aluno','users','Área do aluno'],['descontos','wallet','Descontos'],
+ ['turmas','layers','Turmas'],['grade','layout-grid','Grade'],['professores','contact-round','Professores'],
+ ['modalidades','layers','Modalidades'],['estrutura','building-2','Unidades e salas']
+];
+const otherSections = [
+ ['dashboard','layout-dashboard','Dashboard'],['financeiro','wallet','Financeiro'],
+ ['administrativo','briefcase-business','Administrativo'],
  ['orcamento','calculator','Orçamento'],['dre','file-spreadsheet','DRE'],['caixa','chart-no-axes-combined','Fluxo de Caixa'],
  ['custos','layers','Centro de Custos'],['pagar','arrow-up-right','Contas a Pagar'],['receber','arrow-down-left','Contas a Receber'],
  ['aprovacoes','list-checks','Aprovações'],['relatorios','chart-column','Relatórios'],['cadastros','contact-round','Cadastros']
 ];
+const sections = [...studioSections,...otherSections];
 const initial = [
  ['2025-01-28','Pagamento – Fornecedor Delta','Serviços','Operações','Saída',48750,'Pago','São Paulo'],
  ['2025-01-28','Recebimento – Cliente Alpha','Receitas','Comercial','Entrada',125000,'Recebido','São Paulo'],
@@ -98,7 +110,7 @@ const rounded = value => money(value).split(',')[0];
 const clean = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const dateLabel = value => value.split('-').reverse().join('/');
 const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-let period = '2025-01', unit = '', route = 'dashboard', filter = '', toastTimer;
+let period = '2025-01', unit = '', route = 'agenda', filter = '', toastTimer;
 function save() {
  try { localStorage.setItem(demoData.key('kpopk-demo-v1'),JSON.stringify({rows,approvals,suppliers})); }
  catch { /* A sessão atual continua navegável. */ }
@@ -179,8 +191,9 @@ function getFiltered() {
  return currentRows().filter(({row})=>(!type||row[4]===type)&&(!filter||normalize(row.slice(1,4).join(' ')).includes(normalize(filter))));
 }
 function switchRoute() {
- const next=location.hash.slice(1);
- route=sections.some(([id])=>id===next)?next:'dashboard';
+ const hash=location.hash.slice(1);
+ const next=hash.startsWith('contratos/')?'contratos':hash;
+ route=sections.some(([id])=>id===next)?next:'agenda';
  filter='';
  document.body.classList.remove('menu-open');
  updateMenu();
@@ -189,13 +202,30 @@ function switchRoute() {
 function updateMenu() {
  $('#menu').setAttribute('aria-expanded',String(matchMedia('(max-width:680px)').matches?document.body.classList.contains('menu-open'):!document.body.classList.contains('menu-closed')));
 }
+function renderNav() {
+ const openCount=tasks.length+approvals.filter(a=>a.id>=tasks.length).length-approvals.filter(a=>a.result).length;
+ const stockCount=commerce.alerts();
+ const nav = $('#nav');
+ const otherOpen = nav.querySelector('.nav-secondary')?.open || otherSections.some(([id])=>id===route);
+ const navLink = ([id,icon,label])=>{
+  const count=id==='produtos'?stockCount:id==='aprovacoes'?openCount:0;
+  const countLabel=id==='produtos'?'Itens com estoque baixo ou esgotado':'Aprovações pendentes';
+  return '<a href="#'+id+'" '+(route===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+uiIcon(icon)+'</span>'+label+
+   (count?'<span class="nav-count" aria-label="'+countLabel+' '+count+'">'+count+'</span>':'')+'</a>';
+ };
+ nav.innerHTML=studioSections.map(navLink).join('')+
+  '<details class="nav-secondary"'+(otherOpen?' open':'')+'><summary>Administração e financeiro</summary>'+
+  otherSections.map(navLink).join('')+'</details>';
+}
 function render() {
  const m=metrics();
- const openCount=tasks.length+approvals.filter(a=>a.id>=tasks.length).length-approvals.filter(a=>a.result).length;
- $('#nav').innerHTML=sections.map(([id,icon,label])=>'<a href="#'+id+'" '+(route===id?'aria-current="page"':'')+'><span class="nav-icon" aria-hidden="true">'+uiIcon(icon)+'</span>'+label+(id==='aprovacoes'&&openCount?'<span class="nav-count">'+openCount+'</span>':'')+'</a>').join('');
+ renderNav();
  const [,pageIcon,label]=sections.find(([id])=>id===route);
  if (route==='alunos') { studentDirectory.render(main,notify); return; }
  if (route==='planos') { planDirectory.render(main,notify); return; }
+ if (route==='contratos' || route==='produtos') { commerce.render(main,route,notify,render,pageIcon); return; }
+ if (route==='area-do-aluno') { studentPortal.render(main,notify); return; }
+ if (route==='descontos') { studentPortal.renderDiscounts(main,notify); return; }
  if (studioDirectory.hasRoute(route)) { studioDirectory.render(main,route,notify,pageIcon); return; }
 
  const options=(list,value)=>list.map(([key,text])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+text+'</option>').join('');
