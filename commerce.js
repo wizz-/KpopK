@@ -533,23 +533,19 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    const unit = activeUnit();
    const currentDate = today();
    const value = salesDate || currentDate;
-   root.innerHTML = heading('Vendas e estoque','Veja o que saiu no dia e registre as vendas da recepção.',
-    `<div class="commerce-header-actions"><a class="btn" href="#produtos" data-jump-stock>Ver estoque</a>${button('sale-new','Registrar venda','',true)}</div>`)+
-    section('Vendas do dia',`<div class="section-tools"><label>Unidade <select data-sales-unit>${options(studioDirectory.units(),unit?.id)}</select></label>
-     <label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
-     ${button('sales-today','Hoje')}</div>${unit?dailySales(state.sales.filter(sale=>sale.unit===unit.id),value):'<p class="empty">Cadastre uma unidade para controlar o estoque.</p>'}`)+
-    `<section class="panel commerce-panel" tabindex="-1" data-stock><div class="panel-title"><h2>Estoque</h2>${button('product-new','Novo produto')}</div>`+
+   const stock = flow==='estoque';
+   root.innerHTML = heading('Vendas e estoque','',stock?button('product-new','Novo produto','',true):button('sale-new','Registrar venda','',true))+
+    sectionLinks([['#produtos','Vendas'],['#produtos/estoque','Estoque']],stock?1:0)+
+    `<div class="section-tools"><label>Unidade <select data-sales-unit>${options(studioDirectory.units(),unit?.id)}</select></label></div>`+
+    (stock ? section('Estoque',
     table(['Produto','Venda','Custo','Em estoque','Situação','Ações'],state.products.map(item=>[
      html(item.name),money(item.price),money(item.cost),stockAt(item,unit?.id),productStatus(item,stockAt(item,unit?.id)),
      button('product-edit','Editar',item.id)+' '+(unit?button('product-stock','Repor estoque',item.id):'')
-    ]))+'</section>';
-   root.querySelector('[data-jump-stock]').onclick = event=>{
-    event.preventDefault();
-    root.querySelector('[data-stock]').focus({preventScroll:true});
-    root.querySelector('[data-stock]').scrollIntoView({block:'start'});
-   };
-   root.querySelector('[data-sales-date]').onchange = event=>{
-    salesDate = event.target.validity.valid ? event.target.value : '';
+    ]))) : section('Vendas do dia',`<div class="section-tools"><label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
+     ${button('sales-today','Hoje')}</div>`+(unit?dailySales(state.sales.filter(sale=>sale.unit===unit.id),value):'<p>Cadastre uma unidade para registrar vendas.</p>')));
+   const dateInput=root.querySelector('[data-sales-date]');
+   if (dateInput) dateInput.onchange=()=>{
+    salesDate=dateInput.validity.valid?dateInput.value:'';
     refresh();
     root.querySelector('[data-sales-date]').focus();
    };

@@ -69,3 +69,5 @@
 #contact-form{margin-top:14px;padding:14px;background:#fafbf8;border:1px solid var(--line);border-radius:10px}
 #contact-form .student-profile-heading{justify-content:flex-end;margin-top:12px}
 @media(max-width:760px){.student-step{grid-template-columns:1fr;gap:14px;padding:17px}.student-actions{padding-inline:17px}}
+
+.module-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.module-links a,.student-history a.btn{text-decoration:none;color:inherit}.students [data-pane][hidden]{display:none}
