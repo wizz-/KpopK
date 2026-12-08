@@ -78,7 +78,7 @@ const studentDirectory = (() => {
      button.querySelector('strong').textContent = student.name;
      button.querySelector('small').textContent = student.interests?.join(', ') || student.phone || student.guardianPhone;
      button.querySelector('.student-status').textContent = student.status;
-     button.addEventListener('click',()=>profile(student.id));
+     button.addEventListener('click',()=>{ location.hash='alunos/'+encodeURIComponent(student.id); });
      results.append(button);
     }
    }
@@ -91,10 +91,15 @@ const studentDirectory = (() => {
 
   function profile(id, focus = true) {
    const student = stored().find(item=>item.id===id);
-   if (!student) return listing(true);
+   if (!student) { history.replaceState(null,'','#alunos'); return listing(true); }
    const classes = studioDirectory.studentClasses(id);
    const trials = classes.flatMap(item=>item.trials.map(trial=>({...trial,classId:item.id,className:item.name})))
     .sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+   const base='#alunos/'+encodeURIComponent(id);
+   const tabKeys=['resumo','aulas','atendimento','planos'];
+   const requested=location.hash.split('/')[2];
+   const tab=tabKeys.includes(requested)?requested:'resumo';
+   const nextTrial=trials.filter(t=>t.status==='Agendada' && t.date>=today()).at(-1);
    const contacts = student.contacts || [];
    const orderedContacts = [...contacts].reverse().sort((a,b)=>b.date.localeCompare(a.date));
    const memberships = classes.filter(item=>item.enrolled);
@@ -104,22 +109,24 @@ const studentDirectory = (() => {
     <div class="student-heading"><div><h1 class="page-title" tabindex="-1">${uiIcon('users')}<span>${clean(student.name)}</span></h1>
     <p>${clean([student.status,contactText].filter(Boolean).join(' · '))}</p></div>
     <button class="btn" type="button" id="edit-student">Editar cadastro</button></div>
-    <section class="student-card student-profile-card"><h2>Perfil de dança</h2>
+    ${sectionLinks(['Resumo','Aulas','Atendimento','Planos e compras'].map((label,i)=>[base+'/'+tabKeys[i],label]),tabKeys.indexOf(tab))}
+    <section data-pane="resumo" class="student-card student-profile-card"><h2>Perfil de dança</h2>
      <dl class="student-profile-data">
-     ${[['Interesses',student.interests?.join(', ')],['Objetivo',student.goal],['Disponibilidade',student.availability],
+     ${[['Responsável',student.guardianName],['Próxima experimental',nextTrial && displayDate(nextTrial.date)+' · '+nextTrial.start+' · '+nextTrial.className],['Interesses',student.interests?.join(', ')],['Objetivo',student.goal],['Disponibilidade',student.availability],
       ['Consultor',student.consultant],['Matrículas',memberships.map(item=>item.name).join(', ')],['Observações',student.notes]]
       .map(([label,value])=>`<div><dt>${label}</dt><dd>${clean(value || '—')}</dd></div>`).join('')}
      </dl></section>
-    <section class="student-card student-profile-card" id="student-plans"></section>
-    <section class="student-card student-profile-card" id="student-commerce"></section>
-    <section class="student-card student-profile-card">
+    <section class="student-card student-profile-card" data-pane="planos" id="student-plans"></section>
+    <section class="student-card student-profile-card" data-pane="planos" id="student-commerce"></section>
+    <section class="student-card" data-pane="planos" id="student-discount"></section>
+    <section data-pane="aulas" class="student-card student-profile-card"><h2>Turmas do aluno</h2><p>${clean(memberships.map(item=>item.name).join(', ') || 'Sem matrícula em turma.')}</p>
      <div class="student-profile-heading"><h2>Aulas experimentais</h2><button class="btn primary" type="button" id="schedule-trial">Agendar experimental</button></div>
      ${trials.length ? `<ul class="student-history">${trials.map(trial=>`<li><div><strong>${clean(trial.className)}</strong>
       <small>${displayDate(trial.date)} · ${clean(trial.start)} · ${clean(trial.status)}</small></div>
       ${trial.status==='Agendada' ? `<button class="btn" type="button" data-trial="${clean(trial.id)}">Registrar resultado</button>` : ''}</li>`).join('')}</ul>` :
       '<p class="muted">Nenhuma aula experimental registrada.</p>'}
     </section>
-    <section class="student-card student-profile-card">
+    <section data-pane="atendimento" class="student-card student-profile-card">
      <div class="student-profile-heading"><h2>Histórico de contatos</h2><button class="btn" type="button" id="new-contact" aria-expanded="false" aria-controls="contact-form">Registrar contato</button></div>
      <form id="contact-form" hidden>
       <div class="student-fields">
@@ -141,8 +148,12 @@ const studentDirectory = (() => {
      </li>`).join('')}</ul>` : '<p class="muted">Nenhum contato registrado.</p>'}
     </section><p class="demo">Protótipo · Dados salvos neste navegador. Use dados fictícios.</p></div>`;
 
-   planDirectory.renderStudent(root.querySelector('#student-plans'),student,notify,()=>profile(id,false));
+   root.querySelectorAll('[data-pane]').forEach(panel=>panel.hidden=panel.dataset.pane!==tab);
+   if (tab==='planos') {
+    studentPortal.renderDiscounts(root.querySelector('#student-discount'),notify,id);
+    planDirectory.renderStudent(root.querySelector('#student-plans'),student,notify,()=>profile(id,false));
    commerce.renderStudent(root.querySelector('#student-commerce'),student,notify,()=>profile(id,false),renderNav);
+   }
 
    function saveContacts(update,message) {
     const updated = stored().map(item=>item.id===id ? {...item,contacts:update(item.contacts || [])} : item);
@@ -152,7 +163,7 @@ const studentDirectory = (() => {
     root.querySelector('#new-contact').focus({preventScroll:true});
     notify(message);
    }
-   root.querySelector('.student-back').addEventListener('click',()=>listing(true));
+   root.querySelector('.student-back').addEventListener('click',()=>{location.hash='alunos';});
    root.querySelector('#edit-student').addEventListener('click',()=>editor(student));
    const schedule = root.querySelector('#schedule-trial');
    schedule.addEventListener('click',()=>studioDirectory.studentAction(notify,{
@@ -184,6 +195,7 @@ const studentDirectory = (() => {
    root.querySelectorAll('[data-follow-up]').forEach(button=>button.addEventListener('click',()=>{
     saveContacts(items=>items.map(contact=>contact.id===button.dataset.followUp ? {...contact,completed:true} : contact),'Retorno concluído.');
    }));
+   if (focus && tab==='atendimento' && location.hash.endsWith('/contato')) { newContact.click(); return; }
    if (focus) {
     window.scrollTo(0,0);
     root.querySelector('h1').focus();
@@ -332,9 +344,11 @@ const studentDirectory = (() => {
     const updated = student.id ? all.map(item=>item.id===record.id?record:item) : [...all,record];
     try { localStorage.setItem(key,JSON.stringify(updated)); }
     catch { notify('Não foi possível salvar neste navegador.'); return; }
+    const scheduleAfterSave=event.submitter?.value==='schedule';
+    history.replaceState(null,'','#alunos/'+encodeURIComponent(record.id)+(scheduleAfterSave?'/aulas':'/resumo'));
     profile(record.id);
     notify(student.id ? 'Cadastro atualizado.' : 'Aluno cadastrado.');
-    if (event.submitter?.value==='schedule') root.querySelector('#schedule-trial').click();
+    if (scheduleAfterSave) root.querySelector('#schedule-trial').click();
    });
    function cancel() {
     if (student.id) return profile(student.id);
@@ -347,7 +361,9 @@ const studentDirectory = (() => {
    root.querySelector('h1').focus();
   }
 
-  listing();
+  const id=location.hash.split('/')[1];
+  if (id) profile(id);
+  else listing();
  }
  return {render,list:stored,guardians};
 })();

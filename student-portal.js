@@ -207,29 +207,26 @@ const studentPortal = (() => {
  function renderDiscounts(root, notify, selectedId) {
   const students = studentDirectory.list();
   const eligible = students.filter(student=>examples[student.id]?.amount);
-  const selected = eligible.find(student=>student.id===selectedId) || eligible[0];
+  const selected = eligible.find(student=>student.id===selectedId);
   const settings = readDiscounts();
   const charge = selected && chargesFor(portalStudent(selected),readPayments(),settings)[0];
   const siblings = selected?.guardianId && selected.status==='Matriculado' && students.some(student=>
    student.id!==selected.id && student.guardianId===selected.guardianId && student.status==='Matriculado');
   root.innerHTML = `<div class="student-portal">
-   <div class="title"><h1 class="page-title">${uiIcon('wallet')}<span>Descontos</span></h1></div>
+   ${selectedId ? '' : `<div class="title"><h1 class="page-title">${uiIcon('wallet')}Política de descontos</h1></div>
    <p class="portal-demo">Demonstração · Senha de superadmin: <code>${demoAdminPassword}</code></p>
-   <details class="portal-finance"><summary>Configurar limites e desconto para irmãos</summary>
+   <section class="portal-finance">
     <form id="discount-settings" class="portal-discount-form">
      <label class="portal-field">Limite sem aprovação (%)<input name="limit" type="number" min="0" max="100" step="0.01" required value="${settings.limit}"></label>
      <label class="portal-field">Desconto sugerido para irmãos (%)<input name="siblingRate" type="number" min="0" max="100" step="0.01" required value="${settings.siblingRate}"></label>
      <label class="portal-field">Senha de superadmin<input name="password" type="password" autocomplete="off" required></label>
      <button class="btn primary" type="submit">Salvar configuração</button>
     </form>
-   </details>
-   <section class="portal-finance">
+   </section>`}
+   ${selectedId ? `<section class="portal-finance">
     <h2>Desconto na mensalidade</h2>
     <p>Até ${settings.limit.toLocaleString('pt-BR')}% sem aprovação. Um desconto por mensalidade.</p>
-    ${selected ? `<label class="portal-field">Aluno
-     <select id="discount-student">${eligible.map((student,index)=>
-      `<option value="${index}"${student===selected ? ' selected' : ''}>${clean(student.name)}</option>`).join('')}</select>
-    </label>
+    ${selected ? `
     <p>${month.format(charge.due)} · Mensalidade de ${currency.format(charge.original)}
      ${charge.discount ? ` · Desconto aplicado de ${currency.format(charge.discount)}` : ''}</p>
     ${charge.paid ? '<p>Mensalidade paga. O valor está fechado.</p>' : `
@@ -244,23 +241,21 @@ const studentPortal = (() => {
       <p class="portal-discount-total" role="status"></p>
       <button class="btn primary" type="submit">Aplicar desconto</button>
      </form>`}` : '<p>Nenhuma mensalidade de demonstração disponível.</p>'}
-   </section>
+   </section>` : ''}
   </div>`;
   function save(next,message) {
    try { localStorage.setItem(discountKey,JSON.stringify(next)); }
    catch { notify('O navegador não conseguiu salvar a alteração.'); return; }
-   renderDiscounts(root,notify,selected?.id);
+   renderDiscounts(root,notify,selectedId);
    notify(message);
   }
-  root.querySelector('#discount-settings').addEventListener('submit',event=>{
+  root.querySelector('#discount-settings')?.addEventListener('submit',event=>{
    event.preventDefault();
    const fields = event.currentTarget.elements;
    if (fields.password.value!==demoAdminPassword) return notify('Senha de superadmin incorreta.');
    save({...readDiscounts(),limit:fields.limit.valueAsNumber,siblingRate:fields.siblingRate.valueAsNumber},
     'Configuração de descontos salva.');
   });
-  root.querySelector('#discount-student')?.addEventListener('change',event=>
-   renderDiscounts(root,notify,eligible[Number(event.target.value)].id));
   const form = root.querySelector('#discount-rule');
   if (!form) return;
   const fields = form.elements;
