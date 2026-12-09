@@ -383,7 +383,7 @@ const studioDirectory = (() => {
      if (conflict) return 'Esse professor já tem outra aula nesse horário.';
      const request = record.request && {...record.request,status:substitute?'approved':'declined'};
      return save('sessions',{...record,substitute,request});
-    },()=>details(item.id,value,start));
+    },route==='minhas-aulas'?undefined:()=>details(item.id,value,start));
   }
 
   function attendanceForm(item,value,start,onClose) {
@@ -590,14 +590,13 @@ const studioDirectory = (() => {
    teacherDate ??= iso(new Date());
    if (demoAccess.user?.role==='teacher') teacherId=demoAccess.user.id;
    if (!find('teachers',teacherId)) teacherId = find('teachers','bella')?.id || state.teachers[0]?.id;
-   const value = teacherDate;
-   const sessions = state.classes.filter(item=>inPeriod(item,value)).flatMap(item=>item.slots
+   const sessions = Array.from({length:7},(_,offset)=>shift(teacherDate,offset)).flatMap(value=> state.classes.filter(item=>inPeriod(item,value)).flatMap(item=>item.slots
     .filter(slot=>slot.day===weekday(value) && (item.teacher===teacherId || sessionTeacher(item,value,slot.start)===teacherId))
-    .map(slot=>({item,slot}))).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
+    .map(slot=>({item,slot,value}))).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item)));
    return `<div class="studio-filters studio-teacher-filters">
     ${demoAccess.user?.role==='teacher'?'':selectField('teacher-profile','Professor de demonstração',teacherOptions(),teacherId,'')}
-    <label>Data<input id="studio-teacher-date" type="date" value="${value}"></label>
-    </div>${sessions.length?`<ul class="studio-card studio-teacher-list">${sessions.map(({item,slot})=>{
+    <label>Semana a partir de<input id="studio-teacher-date" type="date" value="${teacherDate}"></label>
+    </div>${sessions.length?`<ul class="studio-card studio-teacher-list">${sessions.map(({item,slot,value})=>{
      const record = occurrence(item,value,slot.start);
      const assigned = sessionTeacher(item,value,slot.start)===teacherId;
      const canRequest = assigned && item.teacher===teacherId && value>=iso(new Date()) && record.request?.status!=='pending';
@@ -606,11 +605,12 @@ const studioDirectory = (() => {
       record.substitute ? 'Aula como substituto' : record.request?.status==='declined' ? 'Pedido encerrado · Professor titular mantido' : '';
      const count = occupied(item,value,slot.start);
      return `<li data-date="${value}" data-start="${slot.start}"><div class="studio-teacher-lesson">
-      <span class="studio-teacher-time">${slot.start}–${slot.end}</span><div>
+      <span class="studio-teacher-time">${shortDate(value)}<br>${slot.start}–${slot.end}</span><div>
       <strong>${clean(item.name)}</strong>
       <small>${clean(venue(item.room))} · ${count} ${count===1?'aluno':'alunos'} na aula</small>
       ${status?`<small>${clean(status)}</small>`:''}</div></div><div class="studio-tools">
       ${assigned?button('attendance',record.attendance || value>iso(new Date())?'Ver chamada':'Fazer chamada',item.id,true):''}
+      ${assigned && item.teacher===teacherId && value>=iso(new Date())?button('teacher-cover','Definir substituto',item.id):''}
       ${canRequest?button('request-cover','Pedir substituição',item.id):''}</div></li>`;
     }).join('')}</ul>` : empty('Nenhuma aula para este professor na data selecionada.')}`;
   }
@@ -703,13 +703,14 @@ const studioDirectory = (() => {
     if(action==='new-class') classForm();
     if(action==='class') details(id);
     if(action==='session') details(id,target.dataset.studioDate,target.dataset.studioStart);
-    if (['attendance','request-cover','review-cover'].includes(action)) {
+    if (['attendance','request-cover','review-cover','teacher-cover'].includes(action)) {
      const row = target.closest('[data-date]');
      const item = find('classes',id);
      if (!row || !item) return;
      const {date:value,start} = row.dataset;
      if (action==='attendance') attendanceForm(item,value,start);
      if (action==='request-cover') requestCover(item,value,start);
+     if (action==='teacher-cover' && route==='minhas-aulas' && item.teacher===teacherId && sessionTeacher(item,value,start)===teacherId) assignCover(item,value,start);
      if (action==='review-cover') assignCover(item,value,start);
     }
     if(action.startsWith('view-')) {

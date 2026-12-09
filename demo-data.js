@@ -58,9 +58,14 @@ const demoData = (() => {
   teachers:[
    {id:'bella',name:'Bella Ritmo',modalities:['kpop','jazz']},
    {id:'leo',name:'Léo Passo',modalities:['kpop','hiphop']},
+   {id:'demo-ines',name:'Inês Melo',modalities:['jazz','hiphop','canto','teclado']},
    {id:'clara',name:'Clara Harmonia',modalities:['canto','teclado']}
   ],
   classes:[
+   {id:'demo-canto-jovem',name:'Canto jovem',modality:'canto',room:'som',teacher:'clara',capacity:8,type:'regular',
+    slots:dailySlots('15:00','16:00'),enrolled:['clara','pedro','demo-luca'],trials:[]},
+   {id:'demo-ritmo',name:'Laboratório de ritmo',modality:'hiphop',room:'palco',teacher:'demo-ines',capacity:12,type:'regular',
+    slots:dailySlots('12:00','13:00'),enrolled:['demo-iris'],trials:[]},
    {id:'kpop-inicio',name:'K-pop Iniciante',modality:'kpop',room:'espelho',teacher:'bella',capacity:10,type:'regular',
     slots:[{day:trialDay,start:'18:30',end:'19:30'},{day:(trialDay+3)%7,start:'18:30',end:'19:30'}],
     enrolled:['demo-lia','demo-caio'],trials:[{id:'demo-trial',student:'demo-nina',date:date(1),start:'18:30'}]},
