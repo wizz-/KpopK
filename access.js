@@ -16,7 +16,7 @@ const demoAccess = (() => {
  let session=null;
  function people(role) {
   if (role==='teacher') return studioDirectory.teachers();
-  if (role==='guardian' || role==='student') return studentPortal.profiles().filter(p=>p.role===(role==='guardian'?'Responsável':'Aluna'));
+  if (role==='guardian' || role==='student') return studentPortal.profiles().filter(p=>p.role===(role==='guardian'?'Responsável':'Aluno(a)'));
   return staffDirectory.list().filter(p=>p.active && p.role===roles[role][1]);
  }
  function select(role,id) {

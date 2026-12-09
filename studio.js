@@ -404,6 +404,7 @@ const studioDirectory = (() => {
     previous.forEach((row,student)=>expected.set(student,row));
    }
    const rows = [...expected.values()].sort((a,b)=>studentName(a.student).localeCompare(studentName(b.student),'pt-BR'));
+   const checkedIn=arrivals();
    const statusOf = row => {
     const trial = trials.find(entry=>entry.id===row.trial);
     if (trial && trialStatus(trial)==='Compareceu') return 'present';
@@ -414,7 +415,7 @@ const studioDirectory = (() => {
     <p class="studio-muted">${fullDate(value)} · ${start}–${slot.end} · ${clean(venue(item.room))}</p>
     ${editable && rows.length ? '<div class="studio-tools"><button class="btn" type="button" data-mark-present>Marcar todos presentes</button></div>' : ''}
     ${rows.length ? `<ul class="studio-roster studio-attendance">${rows.map((row,index)=>`<li><span><strong>${clean(studentName(row.student))}</strong>
-     ${row.kind?`<small>${row.kind}</small>`:''}</span>${editable ? `<label class="studio-attendance-toggle">
+     ${row.kind?`<small>${row.kind}</small>`:''}${checkedIn[JSON.stringify([row.student,item.id,value,start])]?' <small>Check-in na escola</small>':''}</span>${editable ? `<label class="studio-attendance-toggle">
      <input type="checkbox" role="switch" name="attendance-${index}" value="present"
       aria-label="Presença de ${clean(studentName(row.student))}"${statusOf(row)==='present'?' checked':''}>
      <span class="studio-attendance-track" aria-hidden="true"></span>
@@ -738,6 +739,28 @@ const studioDirectory = (() => {
    .map(item=>({id:item.id,name:item.name,enrolled:item.enrolled.includes(student),
     trials:item.trials.filter(trial=>trial.student===student).map(trial=>({...trial,status:trialStatus(trial)}))}));
  }
- return {render,teachers:()=>load().teachers,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
+ const arrivalKey=demoData.key('kpopk-school-arrivals-v1');
+ function arrivals() { return JSON.parse(localStorage.getItem(arrivalKey) || '{}'); }
+ function studentAgenda(student) {
+  const state=load(), bookings=planDirectory.bookings().filter(b=>b.student===student);
+  const checked=arrivals();
+  return Array.from({length:7},(_,i)=>shift(iso(new Date()),i)).flatMap((value,i)=>
+   state.classes.filter(item=>inPeriod(item,value)).flatMap(item=>item.slots.filter(slot=>
+    slot.day===weekday(value) && (item.enrolled.includes(student) ||
+     bookings.some(b=>b.classId===item.id && atSession(b,value,slot.start)) ||
+     item.trials.some(t=>t.student===student && trialStatus(t)!=='Cancelada' && atSession(t,value,slot.start))))
+    .map(slot=>{
+     const key=JSON.stringify([student,item.id,value,slot.start]);
+     const room=state.rooms.find(r=>r.id===item.room);
+     const unit=state.units.find(u=>u.id===room?.unit);
+     return {key,date:value,today:i===0,start:slot.start,end:slot.end,name:item.name,venue:[unit?.name,room?.name].filter(Boolean).join(' · '),checked:Boolean(checked[key])};
+    })).sort((a,b)=>a.start.localeCompare(b.start)));
+ }
+ function arrive(student,key) {
+  if (!studentAgenda(student).some(row=>row.today && row.key===key)) return false;
+  localStorage.setItem(arrivalKey,JSON.stringify({...arrivals(),[key]:true}));
+  return true;
+ }
+ return {render,studentAgenda,arrive,teachers:()=>load().teachers,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
   studentAction:(notify,action)=>render(null,null,notify,null,action)};
 })();

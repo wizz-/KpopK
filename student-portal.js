@@ -21,8 +21,9 @@ const studentPortal = (() => {
    id:guardian.id,name:guardian.name,role:'Responsável',
    students:students.filter(student=>student.guardianId===guardian.id).map(portalStudent)
   }));
-  const lia = students.find(student=>student.id==='demo-lia');
-  if (lia) profiles.push({id:'demo-lia',name:lia.name,role:'Aluna',students:[portalStudent(lia)]});
+  for (const student of students.filter(s=>s.status==='Matriculado').sort((a,b)=>Number(b.id==='demo-lia')-Number(a.id==='demo-lia'))) {
+   profiles.push({id:student.id,name:student.name,role:'Aluno(a)',students:[portalStudent(student)]});
+  }
   return profiles;
  }
  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -95,7 +96,9 @@ const studentPortal = (() => {
   const student = profile.students[studentIndex];
   const payments = readPayments();
   const discounts = readDiscounts();
-  const charges = chargesFor(student, payments, discounts);
+  const financial = profile.role!=='Aluno(a)' || !studentDirectory.list().find(s=>s.id===student.recordId)?.guardianId;
+  const agenda=studioDirectory.studentAgenda(student.recordId);
+  const charges = financial?chargesFor(student, payments, discounts):[];
   const total = profile.students.flatMap(item => chargesFor(item, payments, discounts))
    .filter(charge => !charge.paid).reduce((sum, charge) => sum + charge.amount, 0);
 
@@ -111,14 +114,20 @@ const studentPortal = (() => {
      </label>
     </div>
     <p class="portal-demo">Demonstração · pagamentos e notas simulados</p>
-    <section class="portal-summary" aria-label="Resumo financeiro">
+    <section class="portal-summary" aria-label="Aluno selecionado">
      ${profile.students.length > 1 ? `<label class="portal-field">Aluno
       <select id="portal-student">${profile.students.map((item, index) =>
        `<option value="${index}"${index === studentIndex ? ' selected' : ''}>${clean(item.name)}</option>`
       ).join('')}</select></label>` : `<strong>${clean(student.name)}</strong>`}
-     <div><span>${profile.students.length > 1 ? 'Em aberto de todos os filhos' : 'Em aberto'}</span>
-      <strong>${currency.format(total)}</strong></div>
+     ${financial?`<div><span>${profile.students.length > 1 ? 'Em aberto de todos os filhos' : 'Em aberto'}</span>
+      <strong>${currency.format(total)}</strong></div>`:''}
     </section>
+    <section class="panel"><h2>Minha agenda · próximos 7 dias</h2>
+    ${agenda.length?`<ul class="student-history">${agenda.map((row,i)=>`<li><div><strong>${clean(row.name)}</strong>
+    <small>${row.today?'Hoje':row.date.split('-').reverse().join('/')} · ${row.start}–${row.end} · ${clean(row.venue)}</small></div>
+    ${row.checked?'Check-in confirmado':row.today?`<button class="btn primary" data-arrival="${i}">Check-in na escola</button>`:''}</li>`).join('')}</ul>`:'<p>Nenhuma aula prevista nesta semana.</p>'}</section>
+    <section class="panel" data-portal-card></section>
+    ${financial?`
     <section class="portal-finance" aria-labelledby="portal-finance-title">
      <h2 id="portal-finance-title">Financeiro de ${clean(student.name)}</h2>
      ${student.className ? `<p class="portal-class">${student.className}</p>` : ''}
@@ -135,7 +144,6 @@ const studentPortal = (() => {
       </li>`).join('')}</ul>` : '<p>Nenhuma cobrança disponível.</p>'}
     </section>
     <section class="panel" data-portal-contracts></section>
-    <section class="panel" data-portal-card></section>
     <dialog class="portal-dialog" aria-labelledby="portal-payment-title">
      <form method="dialog">
       <h2 id="portal-payment-title">Simular pagamento</h2>
@@ -148,11 +156,18 @@ const studentPortal = (() => {
        <button type="submit" class="btn primary" value="confirm">Confirmar simulação</button>
       </div>
      </form>
-    </dialog>
+    </dialog>`:''}
    </div>`;
 
   const refresh = ()=>render(root,notify);
-  commerce.renderPortal(root.querySelector('[data-portal-contracts]'),student.recordId,notify,refresh);
+  for (const button of root.querySelectorAll('[data-arrival]')) button.onclick=()=>{
+   try {
+    const ok=studioDirectory.arrive(student.recordId,agenda[Number(button.dataset.arrival)].key);
+    refresh();
+    notify(ok?'Check-in na escola confirmado.':'A aula mudou. Confira sua agenda.');
+   } catch { notify('Não foi possível salvar o check-in.'); }
+  };
+  if (financial) commerce.renderPortal(root.querySelector('[data-portal-contracts]'),student.recordId,notify,refresh);
   planDirectory.renderStudent(root.querySelector('[data-portal-card]'),{id:student.recordId},notify,refresh,true);
   root.querySelector('#portal-profile').addEventListener('change', event => {
    profileId = profiles[Number(event.target.value)].id;
@@ -164,6 +179,7 @@ const studentPortal = (() => {
    render(root, notify, '#portal-student');
   });
 
+  if (!financial) return;
   const dialog = root.querySelector('.portal-dialog');
   let selectedCharge;
   for (const button of root.querySelectorAll('[data-portal-pay]')) {

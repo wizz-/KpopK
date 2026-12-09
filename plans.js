@@ -36,6 +36,10 @@ const planDirectory = (() => {
    ...examples[index],id:`demo-sale-${student}`,plan:examples[index].id,student,month
   }));
   const state = saved || {plans:examples,sales,bookings:[]};
+  for (const student of ['clara','pedro','demo-lia']) {
+   const id='demo-flex-'+student+'-'+month;
+   if (!state.sales.some(sale=>sale.id===id)) state.sales.push({...examples[2],id,plan:examples[2].id,student,month});
+  }
   const date = demoData.agendaExampleDate;
   if (date && !state.bookings.some(booking=>booking.id==='demo-agenda-card')) {
    const card = { ...examples[2],id:'demo-agenda-sale',plan:examples[2].id,student:'demo-yuna',month:date.slice(0,7) };
