@@ -35,13 +35,19 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <link rel="stylesheet" href="student-portal.css">
 <link rel="stylesheet" href="commerce.css">
 <link rel="stylesheet" href="login.css">
+<link rel="stylesheet" href="hub.css">
 </head>
 <body class="entry">
 <section class="login-screen" aria-label="Login"><div class="login-card">
  <div class="login-art"><span class="brand"><img src="kpopk-logo.jpg" alt="KpopK Hub"></span></div>
  <form id="login-form" class="login-form"><h1>Entrar no estúdio</h1>
  <p>Escolha quem você quer representar. O acesso com Google é simulado nesta demonstração.</p>
- <label>Perfil<select name="role" required></select></label>
+ <fieldset class="role-picker"><legend>Como você quer entrar?</legend>
+  <label><input type="radio" name="role" value="owner" required><span data-ui-icon="briefcase-business"></span>Proprietária</label>
+  <label><input type="radio" name="role" value="consultant"><span data-ui-icon="contact-round"></span>Consultor(a)</label>
+  <label><input type="radio" name="role" value="student"><span data-ui-icon="users"></span>Aluno(a)</label>
+  <label><input type="radio" name="role" value="guardian"><span data-ui-icon="users"></span>Responsável</label>
+ </fieldset>
  <label>Conta de demonstração<select name="person" required></select></label>
  <button type="submit" name="method" value="demo" disabled>Continuar</button>
  <button type="submit" name="method" value="google" class="google-login" disabled><span aria-hidden="true">G</span>Entrar com Google</button></form>
@@ -49,8 +55,10 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <header>
 <button class="icon" id="menu" aria-label="Alternar menu" aria-controls="sidebar" aria-expanded="true" data-ui-icon="menu"></button>
 <a class="brand" href="#agenda"><img src="kpopk-logo.jpg" width="1081" height="1351" alt="KpopK Hub"></a>
+<nav id="hub-nav" aria-label="Atalhos"></nav>
 <div class="search"><input id="search" type="search" placeholder="Buscar no sistema..." aria-label="Buscar no sistema" autocomplete="off"><kbd>Ctrl + K</kbd><div id="results" class="results" hidden></div></div>
 <button class="icon" aria-label="Aprovações pendentes" data-go="aprovacoes" data-ui-icon="bell"></button>
+<button id="switch-user" type="button">Trocar perfil</button>
 <button class="profile" data-action="perfil" aria-label="Perfil de Fernanda Martins"><span class="avatar">FM</span><span class="profile-copy"><b>Fernanda Martins</b><small>Administradora</small></span></button>
 </header>
 <aside id="sidebar"><nav aria-label="Menu principal" id="nav"></nav></aside>
@@ -64,6 +72,7 @@ main{margin-left:190px;padding:20px 22px 26px;min-width:0}.menu-closed aside{dis
 <script src="studio.js"></script>
 <script src="plans.js"></script>
 <script src="student-portal.js"></script>
+<script src="balance.js"></script>
 <script src="commerce.js"></script>
 <script src="access.js"></script>
 <script>
@@ -73,7 +82,7 @@ for (const button of document.querySelectorAll('[data-ui-icon]')) {
 }
 const studioSections = [
  ['agenda','calendar-days','Agenda'],['alunos','users','Alunos'],['atendimento','contact-round','Atendimento'],['minhas-aulas','calendar-days','Minhas aulas'],
- ['produtos','layers','Vendas e estoque'],['contratos','file-text','Contratos'],['planos','wallet','Planos'],
+ ['produtos','layers','Vendas e estoque'],['balanco','calculator','Balanço geral'],['contratos','file-text','Contratos'],['planos','wallet','Planos'],
  ['area-do-aluno','users','Área do aluno'],
  ['turmas','layers','Turmas'],['grade','layout-grid','Grade'],['professores','contact-round','Professores'],['equipe','users','Equipe'],
  ['modalidades','layers','Modalidades'],['estrutura','building-2','Unidades e salas']
@@ -229,16 +238,22 @@ function switchRoute() {
   $('[data-go="aprovacoes"]').style.display=demoAccess.allows('aprovacoes')?'':'none';
  }
  filter='';
- document.body.classList.remove('menu-open');
+ document.body.classList.remove('menu-open','drawer-open');
  updateMenu();
  render();
 }
 function updateMenu() {
- $('#menu').setAttribute('aria-expanded',String(matchMedia('(max-width:680px)').matches?document.body.classList.contains('menu-open'):!document.body.classList.contains('menu-closed')));
+ $('#menu').setAttribute('aria-expanded',String(matchMedia('(min-width:1100px)').matches || document.body.classList.contains('drawer-open')));
 }
 function renderNav() {
  const openCount=tasks.length+approvals.filter(a=>a.id>=tasks.length).length-approvals.filter(a=>a.result).length;
  const stockCount=commerce.alerts();
+ main.dataset.page=route;
+ const shortcuts=['agenda','alunos','produtos','balanco','area-do-aluno','atendimento','contratos'];
+ $('#hub-nav').innerHTML=shortcuts.filter(k=>demoAccess.allows(k)).slice(0,4).map(k=>{
+  const [,icon,label]=sections.find(([key])=>key===k);
+  return `<a href="#${k}" ${route===k?'aria-current="page"':''}>${uiIcon(icon)}${({produtos:'Vendas',balanco:'Financeiro'})[k]||label}</a>`;
+ }).join('');
  const nav = $('#nav');
  const otherOpen = nav.querySelector('.nav-secondary')?.open || otherSections.some(([id])=>id===route);
  const navLink = ([id,icon,label])=>{
@@ -260,7 +275,7 @@ function render() {
  if (route==='atendimento') { studentDirectory.attendance(main,notify); return; }
  if (route==='alunos') { studentDirectory.render(main,notify); return; }
  if (route==='planos') { planDirectory.render(main,notify); return; }
- if (route==='contratos' || route==='produtos') { commerce.render(main,route,notify,render,pageIcon); return; }
+ if (route==='balanco' || route==='contratos' || route==='produtos') { commerce.render(main,route,notify,render,pageIcon); return; }
  if (route==='area-do-aluno') { studentPortal.render(main,notify); return; }
  if (route==='descontos') { studentPortal.renderDiscounts(main,notify); return; }
  if (studioDirectory.hasRoute(route)) { studioDirectory.render(main,route,notify,pageIcon); return; }
@@ -363,6 +378,7 @@ function rowDetail(id) {
  const details='<div class="summary">'+[['Descrição',r[1]],['Data',dateLabel(r[0])],['Unidade',r[7]],['Valor',money(r[5])],['Status',r[6]]].map(([k,v])=>'<div>'+k+'<b>'+clean(v)+'</b></div>').join('')+'</div>';
  const canSettle=r[6]==='Em aberto'||r[6]==='Em atraso';
  modal('Detalhes do lançamento',details,canSettle?(r[4]==='Entrada'?'Marcar como recebido':'Marcar como pago'):'',()=>{
+  entry.paidAt=new Date().toLocaleDateString('sv-SE');
   r[6]=r[4]==='Entrada'?'Recebido':'Pago';
   return 'Status atualizado.';
  });
@@ -384,11 +400,14 @@ function findSections() {
  results.hidden=!value;
 }
 document.addEventListener('click',event=>{
+ if(!event.target.closest('#sidebar,#menu') && document.body.classList.contains('drawer-open')){
+  document.body.classList.remove('drawer-open');updateMenu();
+ }
  const target=event.target.closest('button,a');
  if(!event.target.closest('.search')) results.hidden=true;
  if(!target) return;
  if(target.id==='menu') {
-  document.body.classList.toggle(matchMedia('(max-width:680px)').matches?'menu-open':'menu-closed');
+  document.body.classList.toggle('drawer-open');
   updateMenu();
  } else if(target.dataset.go) {
   location.hash=target.dataset.go;
@@ -398,7 +417,7 @@ document.addEventListener('click',event=>{
  else if(target.dataset.row!==undefined) rowDetail(Number(target.dataset.row));
  else if(target.dataset.task!==undefined) taskDetail(Number(target.dataset.task));
  else if(target.closest('#nav')&&target.hash===location.hash) {
-  document.body.classList.remove('menu-open');
+  document.body.classList.remove('menu-open','drawer-open');
   updateMenu();
  }
 });
@@ -420,11 +439,16 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();
   search.focus();
  }
+ if(event.key==='Escape'){document.body.classList.remove('drawer-open');updateMenu();}
  if(event.target===search&&event.key==='Escape') results.hidden=true;
  if(event.target===search&&event.key==='Enter'&&!results.hidden) results.querySelector('button')?.click();
 });
+$('#switch-user').addEventListener('click',demoAccess.logout);
 window.addEventListener('hashchange',()=>{switchRoute();window.scrollTo(0,0);});
-matchMedia('(max-width:680px)').addEventListener('change',updateMenu);
+matchMedia('(min-width:1100px)').addEventListener('change',()=>{
+ document.body.classList.remove('drawer-open');
+ updateMenu();
+});
 switchRoute();
 </script>
 </body>
