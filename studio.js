@@ -230,13 +230,13 @@ const studioDirectory = (() => {
    });
   }
 
-  function classForm(id) {
+  function classForm(id,preset={}) {
    const item = find('classes',id);
    if (!state.rooms.length || !state.teachers.length || !state.modalities.length) {
     notify('Cadastre uma sala, uma modalidade e um professor vinculado para criar uma turma.');
     return;
    }
-   const row = item || {type:'regular',slots:[{day:0,start:'',end:''}],enrolled:[],trials:[]};
+   const row = item || {type:'regular',room:preset.room,slots:[{day:preset.day ?? 0,start:preset.start || '',end:preset.end || ''}],enrolled:[],trials:[]};
    const body = `<div class="studio-fields">
     ${field('name','Nome da turma *',row.name,'text','required maxlength="100"')}
     ${selectField('modality','Modalidade *',modalityOptions(),row.modality,'Selecione',true)}
@@ -335,6 +335,7 @@ const studioDirectory = (() => {
     ${record?.attendance ? `<p class="studio-muted">${record.attendance.filter(row=>row.status==='present').length} presentes ·
      ${record.attendance.filter(row=>row.status==='absent').length} faltas</p>` : ''}
     <div class="studio-tools">${controls}</div>${value?'<h3 class="studio-roster-heading">Alunos da aula</h3>':''}${roster(item,value,start)}`,null);
+   if(value) dialog.classList.add('hub-drawer');
    dialog.addEventListener('click',event=>{
     const target = event.target.closest('[data-studio-action]');
     if (!target) return;
@@ -433,8 +434,33 @@ const studioDirectory = (() => {
      })} : other);
      return save('sessions',{...record,attendance,note:values.note},{classes});
     },onClose);
+   const drawer=form.closest('dialog');
+   drawer.classList.add('hub-drawer');
+   const tools=document.createElement('div');
+   tools.className='call-tools';
+   tools.innerHTML=`<strong>${clean(name('teachers',sessionTeacher(item,value,start)))}</strong>
+    ${route==='agenda'?'<button class="btn" type="button" data-more>Opções da aula</button>':''}
+    <b aria-live="polite"></b>`;
+   form.prepend(tools);
+   const initial=new URLSearchParams(new FormData(form)).toString();
+   const canLeave=()=>initial===new URLSearchParams(new FormData(form)).toString() || confirm('Descartar as alterações da chamada?');
+   drawer.addEventListener('cancel',event=>{if(!canLeave())event.preventDefault();});
+   drawer.addEventListener('click',event=>{
+    if(event.target.closest('[data-studio-close]') && !canLeave())event.stopPropagation();
+   },true);
+   tools.querySelector('[data-more]')?.addEventListener('click',()=>{
+    if(!canLeave()) return;
+    drawer.close();
+    details(item.id,value,start);
+   });
+   const count=()=>tools.querySelector('b').textContent=editable?
+    `${form.querySelectorAll('input[type=checkbox]:checked').length} de ${rows.length} presentes`:
+    `${rows.length} alunos`;
+   form.addEventListener('change',count);
+   count();
    form.querySelector('[data-mark-present]')?.addEventListener('click',()=>{
     for (const control of form.querySelectorAll('input[type="checkbox"]')) control.checked=true;
+    count();
    });
   }
 
@@ -534,14 +560,14 @@ const studioDirectory = (() => {
     item.slots.filter(slot=>slot.day===day && visible(item,value?sessionTeacher(item,value,slot.start):item.teacher))
      .map(slot=>({item,slot})) : []).sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || byName(a.item,b.item));
   }
-  function session({item,slot},value) {
+  function session({item,slot},value,compact=false) {
    const used=occupied(item,value,slot.start);
    const experimental=headcount(item,value,slot.start);
    const cards=used-item.enrolled.length-experimental;
-   return `<button type="button" class="studio-session ${item.type==='project'?'project':''}"
+   return `<button type="button" data-tone="${clean(item.modality)}" class="studio-session ${item.type==='project'?'project':''}"
     data-studio-action="session" data-studio-id="${clean(item.id)}" data-studio-date="${value}" data-studio-start="${slot.start}">
     <span class="studio-time">${slot.start}–${slot.end}${item.type==='project'?' · Projeto':''}</span>
-    <strong>${clean(item.name)}</strong><small>${clean(venue(item.room))}</small>
+    <strong>${clean(item.name)}</strong>${compact?'':`<small>${clean(venue(item.room))}</small>`}
     <small>${clean(name('teachers',sessionTeacher(item,value,slot.start)))}</small>
     <span class="studio-occupancy${used>=item.capacity?' full':''}">${used}/${item.capacity} ocupados</span>
     ${experimental?`<small class="studio-experimental">${experimental} ${experimental===1?'experimental':'experimentais'}</small>`:''}
@@ -551,13 +577,34 @@ const studioDirectory = (() => {
 
   function dailyAgenda(value) {
    const sessions = entries(weekday(value),value);
-   if (!sessions.length) return empty('Nenhuma aula para esta data com os filtros selecionados.');
-   const grouped = Map.groupBy(sessions,entry=>entry.slot.start);
-   return `<section class="studio-day studio-daily-agenda">
-    <h2>${weekdays[weekday(value)]}, ${fullDate(value)}</h2>
-    ${[...grouped].map(([start,rows])=>`<div class="studio-daily-row">
-     <h3>${start}</h3><div class="studio-list-sessions">${rows.map(entry=>session(entry,value)).join('')}</div>
-    </div>`).join('')}</section>`;
+   const rooms=state.rooms.filter(r=>(!filters.unit || r.unit===filters.unit) && (!filters.room || filters.room===r.id));
+   if(!rooms.length) return empty('Nenhuma sala encontrada.');
+   const times=[...new Set(sessions.map(e=>e.slot.start))].sort();
+   if(!times.length) return empty('Nenhuma aula neste dia. Confira os filtros ou escolha outra data.');
+   const firstHour=Number(times[0].slice(0,2));
+   const lastHour=Math.max(...sessions.map(e=>Math.ceil(Number(e.slot.end.slice(0,2))+Number(e.slot.end.slice(3))/60)));
+   for(let hour=firstHour;hour<lastHour;hour++){
+    const label=String(hour).padStart(2,'0')+':00';
+    if(!times.includes(label)) times.push(label);
+   }
+   times.sort();
+   const now=new Date(),clock=now.toTimeString().slice(0,5);
+   const current=value===iso(now);
+   const free=(room,t)=>{
+    const busy=state.classes.some(item=>item.room===room.id && inPeriod(item,value) &&
+     item.slots.some(slot=>slot.day===weekday(value) && slot.start<=t && slot.end>t));
+    if(busy) return '<small>Em uso</small>';
+    return demoAccess.allows('turmas')?`<button class="slot-add" data-studio-action="slot" data-studio-id="${clean(room.id)}" data-studio-start="${t}" aria-label="Criar turma em ${clean(room.name)} às ${t}" title="Criar turma neste horário">+</button>`:'—';
+   };
+   return `<div class="hub-day-head"><strong>${weekdays[weekday(value)]}, ${fullDate(value)}</strong>
+    <span>${sessions.length} ${sessions.length===1?'aula':'aulas'} · ${rooms.length} ${rooms.length===1?'sala':'salas'}</span></div>
+    <div class="day-cards">${sessions.map(e=>session(e,value)).join('')}</div>
+    <div class="hub-day" role="region" aria-label="Agenda por sala" tabindex="0">
+    <table style="min-width:${rooms.length*219+83}px"><thead><tr><th>Hora</th>${rooms.map(r=>`<th scope="col">${clean(r.name)}${filters.unit?'':`<small>${clean(name('units',r.unit))}</small>`}</th>`).join('')}</tr></thead>
+    <tbody>${times.map(t=>`<tr><th scope="row">${t}</th>${rooms.map(r=>{
+     const matches=sessions.filter(e=>e.item.room===r.id && e.slot.start===t);
+     return `<td>${matches.map(e=>`<div class="${current && t<=clock && clock<e.slot.end?'live':''}">${session(e,value,true)}</div>`).join('') || free(r,t)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
   function week(view) {
@@ -660,7 +707,7 @@ const studioDirectory = (() => {
    } else {
     agendaDate ??= iso(new Date());
     agendaMonday ??= monday(agendaDate);
-    actions='<a class="btn studio-link" href="#grade">Ver grade</a>';
+    actions='<a class="btn studio-link" href="#grade">Ver grade</a>'+(demoAccess.allows('turmas')?button('new-class','+ Nova turma','',true):'');
     const daily = agendaView==='day';
     const viewButton=(value,label)=>`<button type="button" class="btn" data-studio-action="view-${value}" aria-pressed="${value===agendaView}">${label}</button>`;
     content=(demoAccess.management()?pendingCoverRequests():'')+filterBar()+`<div class="studio-weekbar">
@@ -703,7 +750,16 @@ const studioDirectory = (() => {
     if(['units','rooms','teachers','modalities','areas'].includes(action)) resourceForm(action,id);
     if(action==='new-class') classForm();
     if(action==='class') details(id);
-    if(action==='session') details(id,target.dataset.studioDate,target.dataset.studioStart);
+    if(action==='slot'){
+     const start=target.dataset.studioStart;
+     const end=Number(start.slice(0,2))+1;
+     classForm(null,{room:id,day:weekday(agendaDate),start,end:end<24?String(end).padStart(2,'0')+start.slice(2):'23:59'});
+    }
+    if(action==='session'){
+     const {studioDate:value,studioStart:start}=target.dataset;
+     if(value===iso(new Date())) attendanceForm(find('classes',id),value,start);
+     else details(id,value,start);
+    }
     if (['attendance','request-cover','review-cover','teacher-cover'].includes(action)) {
      const row = target.closest('[data-date]');
      const item = find('classes',id);

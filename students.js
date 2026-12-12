@@ -106,19 +106,29 @@ const studentDirectory = (() => {
    const contacts = student.contacts || [];
    const orderedContacts = [...contacts].reverse().sort((a,b)=>b.date.localeCompare(a.date));
    const memberships = classes.filter(item=>item.enrolled);
+   const clock=new Date().toTimeString().slice(0,5);
+   const upcoming=studioDirectory.studentAgenda(id).filter(a=>!a.today || a.end>clock);
+   const next=upcoming[0];
    const contactText = [student.phone,student.email,student.guardianPhone && `Responsável: ${student.guardianPhone}`].filter(Boolean).join(' · ');
    root.innerHTML = `<div class="students">
     <button class="student-back" type="button">${uiIcon('arrow-left')} Voltar para alunos</button>
-    <div class="student-heading"><div><h1 class="page-title" tabindex="-1">${uiIcon('users')}<span>${clean(student.name)}</span></h1>
+    <div class="student-heading"><div><h1 class="page-title" tabindex="-1"><span class="hub-initial">${clean(student.name.split(' ').slice(0,2).map(p=>p[0]).join('').toUpperCase())}</span><span>${clean(student.name)}</span></h1>
     <p>${clean([student.status,contactText].filter(Boolean).join(' · '))}</p></div>
     <button class="btn" type="button" id="edit-student">Editar cadastro</button></div>
     ${sectionLinks(['Resumo','Aulas','Atendimento','Planos e compras'].map((label,i)=>[base+'/'+tabKeys[i],label]),tabKeys.indexOf(tab))}
+    <div class="hub-profile" data-pane="resumo"><div>
+    <div class="hub-classes">${memberships.map(item=>`<a href="${base}/aulas">${uiIcon('calendar-days')}<strong>${clean(item.name)}</strong><span>Ver turma →</span></a>`).join('')}</div>
     <section data-pane="resumo" class="student-card student-profile-card"><h2>Perfil de dança</h2>
      <dl class="student-profile-data">
      ${[['Responsável',student.guardianName],['Próxima experimental',nextTrial && displayDate(nextTrial.date)+' · '+nextTrial.start+' · '+nextTrial.className],['Interesses',student.interests?.join(', ')],['Objetivo',student.goal],['Disponibilidade',student.availability],
       ['Consultor',consultant?.name || student.consultant],['Matrículas',memberships.map(item=>item.name).join(', ')],['Observações',student.notes]]
       .map(([label,value])=>`<div><dt>${label}</dt><dd>${clean(value || '—')}</dd></div>`).join('')}
-     </dl></section>
+     </dl></section></div>
+     <section class="hub-dark"><h2>Próxima aula</h2>
+     ${next?`<div class="next-class"><b>${next.start}</b><strong>${next.today?'Hoje':displayDate(next.date)} · ${clean(next.name)}</strong><span>${clean(next.venue)}</span></div>
+     ${next.today?`<button class="btn primary" id="hub-arrive" ${next.checked?'disabled':''}>${next.checked?'Check-in confirmado':'Confirmar check-in'}</button>`:''}
+     <h3>Próximos 7 dias</h3>${upcoming.slice(1,5).map(a=>`<p class="hub-row">${displayDate(a.date)} · ${a.start} <b>${clean(a.name)}</b></p>`).join('')||'<p>Sem outras aulas.</p>'}`:'<p>Sem aulas nos próximos 7 dias.</p>'}
+     <a class="btn" href="${base}/atendimento">Histórico de contatos →</a></section></div>
     <section class="student-card student-profile-card" data-pane="planos" id="student-plans"></section>
     <section class="student-card student-profile-card" data-pane="planos" id="student-commerce"></section>
     <section class="student-card" data-pane="planos" id="student-discount"></section>
@@ -153,6 +163,11 @@ const studentDirectory = (() => {
     </section><p class="demo">Protótipo · Dados salvos neste navegador. Use dados fictícios.</p></div>`;
 
    root.querySelectorAll('[data-pane]').forEach(panel=>panel.hidden=panel.dataset.pane!==tab);
+   root.querySelector('#hub-arrive')?.addEventListener('click',()=>{
+    if(studioDirectory.arrive(id,next.key)) notify('Check-in confirmado.');
+    else notify('A aula já não está disponível.');
+    profile(id,false);
+   });
    if (tab==='planos') {
     studentPortal.renderDiscounts(root.querySelector('#student-discount'),notify,id);
     planDirectory.renderStudent(root.querySelector('#student-plans'),student,notify,()=>profile(id,false));
