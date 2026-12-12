@@ -148,6 +148,9 @@ const studentPortal = (() => {
      <form method="dialog">
       <h2 id="portal-payment-title">Simular pagamento</h2>
       <p class="portal-payment-details"></p>
+      <label class="portal-field">Unidade
+       <select name="unit" required>${studioDirectory.units().map(u=>`<option value="${clean(u.id)}">${clean(u.name)}</option>`).join('')}</select>
+      </label>
       <label class="portal-field">Forma de pagamento
        <select name="method">${methods.slice(0,3).map(method => `<option>${method}</option>`).join('')}</select>
       </label>
@@ -205,7 +208,7 @@ const studentPortal = (() => {
      return;
     }
     localStorage.setItem(storageKey,JSON.stringify({...latestPayments,
-     [latest.id]:{method,amount:latest.amount,discount:latest.discount}}));
+     [latest.id]:{method,paidAt:new Date().toLocaleDateString('sv-SE'),unit:dialog.querySelector('[name="unit"]').value,student:student.name,amount:latest.amount,discount:latest.discount}}));
    } catch {
     notify('O navegador não conseguiu salvar o pagamento simulado.');
     return;
@@ -322,5 +325,5 @@ const studentPortal = (() => {
   });
  }
 
- return { profiles:getProfiles,render,renderDiscounts,discountLimit:()=>readDiscounts().limit,approveDiscount:password=>password===demoAdminPassword };
+ return { readPayments,profiles:getProfiles,render,renderDiscounts,discountLimit:()=>readDiscounts().limit,approveDiscount:password=>password===demoAdminPassword };
 })();

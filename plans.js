@@ -205,5 +205,5 @@ const planDirectory = (() => {
    }));
  }
 
- return {render,renderStudent,bookings};
+ return {render,renderStudent,bookings,sales:()=>load().sales};
 })();
