@@ -58,3 +58,16 @@ form .commerce-check {
  .commerce-fields { grid-template-columns: 1fr; }
  .commerce-day-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.catalog-list {max-height:210px;overflow:auto}
+.sale-line {display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.sale-line span {flex:1;min-width:0;overflow-wrap:anywhere}
+.sale-line small {display:block;color:var(--muted)}
+.sale-line input {width:72px;margin:0}
+.sale-line button:disabled {opacity:.5}
+[data-cart]:empty::before {content:'Adicione produtos pelo catálogo.';color:var(--muted)}
+.balance-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px}
+.balance-pair section {min-width:0}
+.balance-filter {display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.balance-filter label {display:grid;gap:5px;font-size:13px}
+.balance-filter input,.balance-filter select {max-width:100%;margin:0}

@@ -120,5 +120,67 @@ const demoData = (() => {
  });
  const agendaExampleDate = savedStudio.classes.find(item=>item.id==='demo-agenda-kpop')
   ?.trials.find(trial=>trial.id==='demo-agenda-trial')?.date;
- return {key,students:savedStudents,studio:savedStudio,agendaExampleDate};
+ // Example sales precede the opening stock shown in the catalog.
+ function financialExamples(state,units){
+  const existing=new Set([...state.sales,...(state.movements ??=[])].map(row=>row.id));
+  const add=(list,row)=>{
+   if(existing.has(row.id)) return;
+   existing.add(row.id);
+   list.push({...row,example:true});
+  };
+  const current=date(0), previous=date(-now.getDate());
+  for(const unit of ['central','vila']){
+   if(!units.some(u=>u.id===unit)) continue;
+   const central=unit==='central';
+   for(const reference of [previous,current]){
+    const month=reference.slice(0,7);
+    const stamp=`demo-fin-${unit}-${month}`;
+    if(!existing.has(stamp+'-0')){
+     const entries=[
+      [1,'Receita','Mensalidades',central?'K-pop básico · 28 mensalidades':'Jazz Funk · 18 mensalidades',central?6692:4302],
+      [2,'Receita','Planos anuais',central?'K-pop avançado · 2 anuidades':'Dança urbana · 1 anuidade',central?3600:1800],
+      [3,'Despesa','Aluguel','Locação das salas de dança',central?3800:2400],
+      [4,'Receita','Cards',central?'Card Flex · 12 pacotes':'Card Flex · 8 pacotes',central?1800:1200],
+      [5,'Despesa','Equipe','Pagamento da equipe de recepção',central?2200:1600],
+      [6,'Receita','Projetos','Projeto de coreografia · festival',central?2421:1614],
+      [7,'Receita','Outras aulas','Workshop de dança urbana',central?900:600],
+      [8,'Despesa','Serviços','Limpeza e manutenção dos espelhos',central?480:320],
+      [9,'Receita','Outras receitas','Locação de sala para ensaio fotográfico',central?350:250],
+      [10,'Despesa','Estoque','Reposição de garrafas e ecobags',central?415:220],
+      [11,'Repasse','Repasse de aulas','Parceiro de ensino · Pix parcial',central?3000:1800]
+     ];
+     const base=entries.filter(([,kind,category])=>kind==='Receita' && category!=='Outras receitas')
+      .reduce((total,row)=>total+row[4],0);
+     if(reference===previous) entries.push([25,'Repasse','Repasse de aulas','Parceiro de ensino · fechamento mensal',base*0.3-entries.at(-1)[4]]);
+     entries.forEach(([day,kind,category,name,value],index)=>{
+      if(kind==='Repasse' && state.transferRules) return;
+      const when=month+'-'+String(Math.min(day,Number(reference.slice(-2)))).padStart(2,'0');
+      add(state.movements,{id:stamp+'-'+index,unit,date:when,kind,category,name,amount:Math.round(value*100)});
+     });
+    }
+    const baskets=central?[
+     ['demo-lia','Lia Aurora','Pix',[['shirt-m',1],['water',2]]],
+     ['demo-caio','Caio Horizonte','Cartão de débito',[['bottle',1],['soda',1]]],
+     [null,'Marina Lopes','Dinheiro',[['bag',1],['water',1]]]
+    ]:[
+     ['clara','Clara Duarte','Pix',[['bag',1],['water',2]]],
+     ['pedro','Pedro Duarte','Cartão de crédito',[['bottle',2]]],
+     [null,'Rafael Nunes','Dinheiro',[['water',3]]]
+    ];
+    baskets.forEach(([student,name,method,lines],index)=>{
+     const saleId=`demo-shop-${unit}-${reference}-${index}`;
+     if(existing.has(saleId)) return;
+     const items=lines.flatMap(([id,quantity])=>{
+      const p=state.products.find(item=>item.id===id);
+      return p?[{id,quantity,name:p.name,price:p.price,cost:p.cost}]:[];
+     });
+     if(!items.length) return;
+     const total=items.reduce((n,item)=>n+item.price*item.quantity,0);
+     add(state.sales,{id:saleId,date:reference,unit,student,studentName:student?name:null,visitor:student?null:name,
+      items,total,base:total,discount:0,status:'Pago',parts:[{method,amount:total}]});
+    });
+   }
+  }
+ }
+ return {key,students:savedStudents,studio:savedStudio,agendaExampleDate,financialExamples};
 })();

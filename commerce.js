@@ -57,6 +57,9 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   products:[
    {id:'shirt-m',name:'Camiseta KpopK • M',price:6900,cost:3500,stock:3,minimum:3},
    {id:'shirt-g',name:'Camiseta KpopK • G',price:6900,cost:3500,stock:0,minimum:3},
+   {id:'bottle',name:'Garrafa KpopK',category:'Acessórios',price:3900,cost:1900,stock:12,minimum:3},
+   {id:'bag',name:'Ecobag KpopK',category:'Acessórios',price:3500,cost:1700,stock:8,minimum:2},
+   {id:'water',name:'Água mineral',category:'Bebidas',price:400,cost:150,stock:30,minimum:5},
    {id:'soda',name:'Refrigerante',price:650,cost:350,stock:20,minimum:5}
   ],
   models:[
@@ -71,9 +74,20 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   catch { /* Use the demo records. */ }
   const state = saved || structuredClone(seed);
   const firstUnit = studioDirectory.units()[0]?.id;
+  if (!state.catalogExpanded) {
+   for (const product of seed.products.filter(p=>p.category)) {
+    if (!state.products.some(p=>p.id===product.id || p.name===product.name)) {
+     state.products.push(structuredClone(product));
+    }
+   }
+   state.catalogExpanded=true;
+  }
   for (const product of state.products) {
+   product.category ??= product.id.startsWith('shirt-')?'Vestuário':product.id==='soda'?'Bebidas':'Geral';
+   if (!product.stocks && product.category && ['bag','water','bottle'].includes(product.id)) product.stocks=Object.fromEntries(studioDirectory.units().map(u=>[u.id,product.stock]));
    product.stocks ??= firstUnit ? {[firstUnit]:product.stock || 0} : {};
   }
+  demoData.financialExamples(state,studioDirectory.units());
   for (const sale of state.sales) sale.unit ??= firstUnit;
   const oldRegularTerms = exampleTerms.regular.replace('O aluno participa das turmas fixas em que foi matriculado pela equipe, conforme a frequência semanal contratada. Trocas e retiradas são realizadas pela equipe do estúdio.',
    'O aluno pode participar das turmas elegíveis conforme a frequência semanal indicada no contrato, mediante matrícula ou reserva e disponibilidade de vagas.');
@@ -198,6 +212,8 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const unit = activeUnit();
   dialog(product?'Editar produto':'Novo produto',
    input('name','Nome do produto',product?.name,'text','required maxlength="100"')+
+   input('category','Categoria',product?.category || 'Geral','text','required maxlength="50" list="product-types"')+
+   `<datalist id="product-types">${[...new Set(load().products.map(p=>p.category))].map(c=>`<option value="${html(c)}"></option>`).join('')}</datalist>`+
    `<div class="commerce-fields">${input('price','Preço de venda (R$)',product?product.price/100:'','number','required min="0.01" max="100000" step="0.01"')}
    ${input('cost','Custo unitário (R$)',product?product.cost/100:'','number','required min="0" max="100000" step="0.01"')}
    ${product || !unit?'':input('stock','Estoque inicial • '+html(unit.name),0,'number','required min="0" max="100000" step="1"')}
@@ -207,7 +223,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
     const name = data.get('name').trim();
     if (!name) return 'Informe o nome do produto.';
     const current = state.products.find(item=>item.id===product?.id);
-    const updated = {id:current?.id || id(),name,price:Math.round(Number(data.get('price'))*100),
+    const updated = {id:current?.id || id(),name,category:data.get("category").trim() || "Geral",price:Math.round(Number(data.get('price'))*100),
      cost:cents(data.get('cost')),stocks:current?.stocks || (unit?{[unit.id]:Number(data.get('stock'))}:{}),minimum:Number(data.get('minimum'))};
     state.products = current ? state.products.map(item=>item.id===current.id?updated:item) : [...state.products,updated];
     finish(state,'Produto salvo.');
@@ -235,6 +251,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    popup.querySelector('form').elements.unit.onchange = event=>{
     const next = units.find(item=>item.id===event.target.value);
     if (!next) {event.target.value=unit.id;return;}
+    if(popup.querySelector('[data-cart]')?.children.length && !confirm('Trocar de unidade e limpar o carrinho?')) {event.target.value=unit.id;return;}
     popup.close();
     newSale(finish,selectedStudent,next);
    };
@@ -244,11 +261,15 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    return;
   }
   const popup = dialog('Nova venda',
-   unitPicker+(selectedStudent?'':select('buyer','Comprador',choices(['Aluno','Visitante']),'Aluno'))+
+   '<div class="shop"><div class="shop-fields">'+unitPicker+(selectedStudent?'':select('buyer','Comprador',choices(['Aluno','Visitante']),'Aluno'))+
    select('student','Aluno',studentDirectory.list(),selectedStudent)+input('visitor','Nome do visitante (opcional)','','text','maxlength="120"')+
-   `<fieldset><legend>Produtos</legend>${products.map(item=>input('quantity-'+item.id,
-    `${html(item.name)} · ${money(item.price)} (${stockAt(item,unit.id)} disponíveis)`,0,'number',`required min="0" max="${stockAt(item,unit.id)}" step="1"`)).join('')}</fieldset>`+
-   paymentFields(methods),'Confirmar venda',data=>{
+   `</div><fieldset><legend>Catálogo</legend><div class="commerce-fields">
+    <label>Buscar produto<input type="search" data-search placeholder="Digite parte do nome"></label>
+    <label>Categoria<select data-type><option value="">Todas</option>${options(choices([...new Set(products.map(p=>p.category))].sort()))}</select></label></div>
+    <div class="shop-cats"></div><div class="catalog-list"></div></fieldset></div>
+    <div class="checkout hub-dark">
+    <fieldset><legend data-count>Carrinho</legend><div data-cart></div></fieldset>`+
+   paymentFields(methods)+'</div>','Finalizar venda',data=>{
     const state = load();
     const visitor = data.get('buyer')==='Visitante';
     const student = !visitor && studentDirectory.list().find(item=>item.id===data.get('student'));
@@ -268,7 +289,97 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    });
   const form = popup.querySelector('form');
   switchUnit(popup);
+  popup.classList.add('shop-dialog');
+  const close=document.createElement('button');
+  close.type='button';
+  close.className='btn shop-close';
+  close.textContent='Fechar ×';
+  close.onclick=()=>popup.requestClose?popup.requestClose():popup.close();
+  const shopHeading=document.createElement('div');
+  shopHeading.className='shop-heading';
+  shopHeading.append(popup.querySelector('h2'),close);
+  form.querySelector('.shop').prepend(shopHeading);
+  const checkout=form.querySelector('.checkout');
+  checkout.append(form.querySelector('.commerce-error'),form.querySelector('.dialog-actions'));
+  const search=form.querySelector('[data-search]'), type=form.querySelector('[data-type]');
+  const list=form.querySelector('.catalog-list'), cart=form.querySelector('[data-cart]');
+  const canClose=()=>!cart.children.length || confirm('Descartar os itens desta venda?');
+  popup.addEventListener('cancel',event=>{if(!canClose()) event.preventDefault();});
+  popup.addEventListener('click',event=>{
+   if(event.target.closest('[data-close]') && !canClose())event.stopPropagation();
+  },true);
+  const normalize=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const quantity=p=>form.elements.namedItem('quantity-'+p.id);
+  const cats=form.querySelector('.shop-cats');
+  const symbols={'Vestuário':'M9 3 3 6 1 12 5 14 7 11 7 21 17 21 17 11 19 14 23 12 21 6 15 3 Q12 8 9 3Z',
+   'Acessórios':'M5 8H19L21 21H3ZM9 9V6A3 3 0 0 1 15 6V9',
+   'Bebidas':'M5 7H19L17 22H7ZM4 7H20M12 7L14 2H19'};
+  function catalog() {
+   cats.innerHTML=[...type.options].map(o=>`<button class="category-tile" type="button" data-cat="${html(o.value)}" aria-pressed="${type.value===o.value}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${Object.hasOwn(symbols,o.value)?symbols[o.value]:'M12 2 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z'}"/></svg>${html(o.text)}</button>`).join('');
+   list.innerHTML=products.filter(p=>(!type.value || p.category===type.value) && normalize(p.name).includes(normalize(search.value.trim())))
+    .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(p=>`<div class="sale-line">
+    <span>${html(p.name)}<small>${money(p.price)} · ${stockAt(p,unit.id)} em estoque</small></span>
+    <button type="button" class="btn" data-add="${html(p.id)}">+ Adicionar</button></div>`).join('') || '<p>Nenhum produto encontrado.</p>';
+   updateCart();
+  }
+  function updateCart(){
+   let count=0;
+   for(const row of cart.children){
+    const field=row.querySelector('input'), q=Number(field.value);
+    row.querySelector('[data-step="-1"]').disabled=q<=1;
+    row.querySelector('[data-step="1"]').disabled=q>=Number(field.max);
+    count+=q;
+    row.querySelector('small').textContent=money(q*Number(row.dataset.price));
+   }
+   form.querySelector('[data-count]').textContent='Carrinho · '+count+' un.';
+   for(const btn of list.querySelectorAll('[data-add]')){
+    const field=form.elements.namedItem('quantity-'+btn.dataset.add);
+    btn.disabled=!!field && Number(field.value)>=Number(field.max);
+   }
+  }
+  cats.onclick=e=>{
+   const tile=e.target.closest('[data-cat]');
+   if(tile){type.value=tile.dataset.cat;catalog();}
+  };
+  search.oninput=type.onchange=catalog;
+  const quick=document.createElement('div');
+  quick.className='quick-pay';
+  quick.innerHTML=methods.map((m,i)=>`<button type="button" class="btn" data-pay="${i}">${html(m)}</button>`).join('');
+  form.elements.payment0.closest('label').before(quick);
+  quick.onclick=e=>{
+   if(!e.target.matches('[data-pay]'))return;
+   const data=new FormData(form);
+   const total=paymentAmounts(data,gross(data),methods).total;
+   methods.forEach((_,i)=>form.elements['payment'+i].value=String(i)===e.target.dataset.pay && total>0?(total/100).toFixed(2):'');
+   form.dispatchEvent(new Event('input'));
+  };
+  search.onkeydown=e=>{if(e.key==='Enter') e.preventDefault();};
+  list.onclick=e=>{
+   const p=products.find(p=>p.id===e.target.dataset.add);
+   if(!p)return;
+   if(quantity(p)) quantity(p).stepUp();
+   else cart.insertAdjacentHTML('beforeend',`<div class="sale-line" data-price="${p.price}">
+    <span>${html(p.name)}<small></small></span>
+    <div class="quantity-step"><button type="button" data-step="-1" aria-label="Diminuir quantidade">−</button>
+    <input type="number" aria-label="Quantidade de ${html(p.name)}" name="quantity-${html(p.id)}" min="1" max="${stockAt(p,unit.id)}" required value="1"><button type="button" data-step="1" aria-label="Aumentar quantidade">+</button></div>
+    <button type="button" class="btn">Remover</button></div>`);
+   form.dispatchEvent(new Event('input'));
+  };
+  cart.onclick=e=>{
+   if(!e.target.matches('button'))return;
+   const row=e.target.closest('.sale-line');
+   if(e.target.dataset.step) row.querySelector('input').stepUp(Number(e.target.dataset.step));
+   else row.remove();
+   form.dispatchEvent(new Event('input'));
+  };
+  catalog();
   trackPayment(form,gross,()=>methods,()=>{
+   updateCart();
+   const values=new FormData(form);
+   const due=paymentAmounts(values,gross(values),methods).total;
+   checkout.querySelector('.primary').textContent='Finalizar venda · '+money(due);
+   checkout.querySelector('.primary').disabled=!cart.children.length;
    const visitor = form.elements.buyer?.value==='Visitante';
    form.elements.student.disabled = visitor;
    form.elements.student.closest('label').hidden = visitor;
@@ -373,9 +484,9 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
     if (current.model.monthly) {
      const charge = current.charges.find(item=>item.due===data.get('due') && item.status==='Pendente');
      if (!charge) return 'Esta parcela já foi atualizada.';
-     charge.status = 'Pago';
+     charge.status = 'Pago'; charge.paidAt=today();
     } else {
-     current.status='Pago';
+     current.status='Pago'; current.paidAt=today();
      for (const charge of current.charges) charge.status='No cartão';
     }
     if (current.model.monthly && current.charges.every(charge=>charge.status==='Pago')) current.status='Pago';
@@ -438,7 +549,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const project = model.type==='Projeto', annual = isAnnual(model);
   const allowed = payableMethods(model,online);
   if (!allowed.length) return dialog('Gerar contrato','<p>Nenhuma forma de pagamento disponível neste canal.</p>');
-  const popup = dialog(online?'Contratar plano':'Gerar contrato',
+  const popup = dialog(online?'Contratar plano':'Gerar contrato',select('unit','Unidade',studioDirectory.units())+
    `<p><strong>${html(model.name)}</strong> · ${money(model.price)}</p>`+
    select('student','Aluno',students,studentId)+input('signer','Nome de quem vai assinar')+
    (project?select('project','Turma do projeto',projects):'')+
@@ -466,7 +577,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
     const end = project?data.get('end'):addMonths(start,annual?12:current.months);
     const classId = project?data.get('project'):null;
     if (!start || !end || end<start || (project && !projects.some(item=>item.id===classId))) return 'Confira a turma e as datas de vigência.';
-    const contract = {id:id(),model:structuredClone(current),student:student.id,studentName:student.name,
+    const contract = {id:id(),unit:data.get("unit"),paidAt:payment.status==="Pago"?today():null,model:structuredClone(current),student:student.id,studentName:student.name,
      signer,installments,start,end,classId,channel,renew:current.renew && data.has('renew'),...payment};
     if (current.monthly && contract.total>0) contract.status='Pendente';
     contract.charges = installmentsFor(contract);
@@ -537,6 +648,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const [,flow,itemId] = location.hash.slice(1).split('/');
   const finish = (next,message)=>{store(next);refresh();notify(message);};
   const heading = (title,subtitle,action='')=>`<div class="title"><div><h1 class="page-title">${uiIcon(pageIcon)}${title}</h1><p>${subtitle}</p></div>${action}</div>`;
+  if (route==='balanco') return balance.render(root,{load,finish,heading,button,section,table,select,options,input,dialog,money,html,date,today,id,cents,isAnnual,studentName,rows});
   if (route==='produtos') {
    const unit = activeUnit();
    const currentDate = today();
@@ -547,9 +659,9 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
     `<div class="section-tools"><label>Unidade <select data-sales-unit>${options(studioDirectory.units(),unit?.id)}</select></label></div>`+
     (stock ? section('Estoque',
     table(['Produto','Venda','Custo','Em estoque','Situação','Ações'],state.products.map(item=>[
-     html(item.name),money(item.price),money(item.cost),stockAt(item,unit?.id),productStatus(item,stockAt(item,unit?.id)),
+     html(item.name)+"<br><small>"+html(item.category)+"</small>",money(item.price),money(item.cost),stockAt(item,unit?.id),productStatus(item,stockAt(item,unit?.id)),
      button('product-edit','Editar',item.id)+' '+(unit?button('product-stock','Repor estoque',item.id):'')
-    ]))) : section('Vendas do dia',`<div class="section-tools"><label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
+    ]))) : section('Vendas do dia',`<p class="muted">Demonstração com vendas de exemplo.</p><div class="section-tools"><label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
      ${button('sales-today','Hoje')}</div>`+(unit?dailySales(state.sales.filter(sale=>sale.unit===unit.id),value):'<p>Cadastre uma unidade para registrar vendas.</p>')));
    const dateInput=root.querySelector('[data-sales-date]');
    if (dateInput) dateInput.onchange=()=>{
@@ -664,13 +776,13 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
  function planPayment(plan,savePayment) {
   const annual = plan.type==='annual';
   const allowed = annual?[credit]:methods;
-  const popup = dialog('Registrar pagamento do plano',`<p>${html(plan.name)} · ${money(plan.price)}</p>`+
+  const popup = dialog('Registrar pagamento do plano',select('unit','Unidade',studioDirectory.units())+`<p>${html(plan.name)} · ${money(plan.price)}</p>`+
    paymentFields(allowed,{maxInstallments:annual?12:1,minInstallments:annual?2:1}),'Registrar pagamento',data=>{
     const payment = readPayment(data,plan.price,allowed);
     if (payment.error) return payment.error;
     const installments = Number(data.get('installments') || 1);
     if (annual && (!payment.parts.length || installments<2 || installments>12)) return 'O plano anual exige pagamento parcelado no crédito.';
-    return savePayment({...payment,installments});
+    return savePayment({...payment,installments,unit:data.get("unit"),paidAt:today()});
    });
   trackPayment(popup.querySelector('form'),()=>plan.price,()=>allowed);
  }
@@ -694,7 +806,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
      'Confirmar simulação',()=>{
       const state=load(), current=state.contracts.find(entry=>entry.id===item.id && entry.student===student);
       if (current?.status!=='Pendente') return 'Este pagamento já foi atualizado.';
-      current.status='Pago';
+      current.status='Pago'; current.paidAt=today();
       for (const charge of current.charges) charge.status='No cartão';
       store(state);refresh();notify('Pagamento simulado.');
      });
@@ -707,7 +819,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
      if (!charge) return 'Esta parcela já foi atualizada.';
      const payment = readPayment(data,charge.amount,allowed);
      if (payment.error) return payment.error;
-     charge.status='Pago';
+     charge.status='Pago'; charge.paidAt=today();
      charge.parts=payment.parts;
      if (current.charges.every(entry=>entry.status==='Pago')) current.status='Pago';
      store(state);refresh();notify('Pagamento simulado.');
