@@ -130,7 +130,8 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   const raw = Number(data.get('discount') || 0);
   const discount = data.get('discountType')==='%'?Math.round(base*raw/100):cents(raw);
   const total = base-discount;
-  const parts = allowed.map((method,index)=>({method,amount:cents(data.get('payment'+index))})).filter(part=>part.amount>0);
+  const single=data.get('singleMethod');
+  const parts = allowed.includes(single) && total>0 ? [{method:single,amount:total}] : allowed.map((method,index)=>({method,amount:cents(data.get('payment'+index))})).filter(part=>part.amount>0);
   if (!parts.length && allowed.length===1 && total>0) parts.push({method:allowed[0],amount:total});
   return {discount,total,parts,allocated:parts.reduce((sum,part)=>sum+part.amount,0),raw};
  }
@@ -150,7 +151,8 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    const approval = form.querySelector('[data-approval]');
    if (approval) approval.hidden = discount*100<=base*studentPortal.discountLimit();
    form.querySelector('[data-payment-summary]').textContent =
-    `Bruto ${money(base)} · Desconto ${money(discount)} · Total ${money(total)} · ${allocated>total?'Excedente':'Falta distribuir'} ${money(Math.abs(total-allocated))}`;
+    `Bruto ${money(base)} · Desconto ${money(discount)} · Total ${money(total)}`+
+    (data.has('singleMethod')?'':` · ${allocated>total?'Excedente':'Falta distribuir'} ${money(Math.abs(total-allocated))}`);
    onUpdate();
   }
   form.addEventListener('input',refreshPayment);
@@ -233,10 +235,12 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
  function replenish(product,finish) {
   const unit = activeUnit();
   if (!unit) return;
-  dialog('Repor estoque',`<p>${html(product.name)} · ${html(unit.name)}</p>`+input('quantity','Unidades recebidas',1,'number','required min="1" max="100000" step="1"'),'Registrar entrada',data=>{
+  dialog('Ajustar estoque',`<p>${html(product.name)} · ${html(unit.name)}</p>`+select('operation','Operação',choices(['Entrada','Definir saldo']),'Entrada')+input('quantity','Quantidade',1,'number','required min="0" max="100000" step="1"'),'Salvar estoque',data=>{
    const state = load();
    const current = state.products.find(item=>item.id===product.id);
-   current.stocks[unit.id] = stockAt(current,unit.id)+Number(data.get('quantity'));
+   if (!current || stockAt(current,unit.id)!==stockAt(product,unit.id)) return 'Estoque alterado. Reabra o ajuste.';
+   const quantity=Number(data.get('quantity'));
+   current.stocks[unit.id] = data.get('operation')==='Entrada'?stockAt(current,unit.id)+quantity:quantity;
    finish(state,'Estoque atualizado.');
   });
  }
@@ -280,6 +284,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
     if (lines.some(({product})=>product.price!==products.find(item=>item.id===product.id).price)) return 'O preço mudou. Abra uma nova venda para conferir o total.';
     const items = lines.map(({product,quantity})=>({id:product.id,name:product.name,quantity,price:product.price,cost:product.cost}));
     const payment = readPayment(data,gross(data),methods);
+    if (data.has('singleMethod') && !data.get('singleMethod') && payment.total>0) return 'Escolha uma forma de pagamento.';
     if (payment.error) return payment.error;
     for (const {product,quantity} of lines) product.stocks[unit.id] -= quantity;
     state.sales.unshift({id:id(),date:today(),unit:unit.id,student:student?.id || null,studentName:student?.name,
@@ -345,15 +350,28 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   search.oninput=type.onchange=catalog;
   const quick=document.createElement('div');
   quick.className='quick-pay';
-  quick.innerHTML=methods.map((m,i)=>`<button type="button" class="btn" data-pay="${i}">${html(m)}</button>`).join('');
-  form.elements.payment0.closest('label').before(quick);
-  quick.onclick=e=>{
-   if(!e.target.matches('[data-pay]'))return;
-   const data=new FormData(form);
-   const total=paymentAmounts(data,gross(data),methods).total;
-   methods.forEach((_,i)=>form.elements['payment'+i].value=String(i)===e.target.dataset.pay && total>0?(total/100).toFixed(2):'');
+  quick.innerHTML=methods.map(m=>`<button type="button" class="btn" data-pay="${html(m)}" aria-pressed="false">${html(m)}</button>`).join('')+
+   '<input type="hidden" name="singleMethod"><button type="button" class="btn split-pay" data-pay="" aria-pressed="false">Dividir pagamento</button>';
+  const fields=methods.map((_,i)=>form.elements['payment'+i]);
+  fields[0].closest('label').before(quick);
+  const hint=checkout.querySelector('fieldset p.muted');
+  function chooseMethod(method) {
+   const split=method==='';
+   const single=form.elements.singleMethod;
+   single.disabled=split;
+   single.value=method || '';
+   for(const field of fields) {
+    field.disabled=!split;
+    field.closest('label').hidden=!split;
+   }
+   hint.hidden=!split;
+   for(const btn of quick.querySelectorAll('[data-pay]')) btn.setAttribute('aria-pressed',String(btn.dataset.pay===method));
    form.dispatchEvent(new Event('input'));
+  }
+  quick.onclick=e=>{
+   if(e.target.matches('[data-pay]')) chooseMethod(e.target.dataset.pay);
   };
+  chooseMethod(null);
   search.onkeydown=e=>{if(e.key==='Enter') e.preventDefault();};
   list.onclick=e=>{
    const p=products.find(p=>p.id===e.target.dataset.add);
@@ -640,7 +658,7 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    <h3>Produtos vendidos</h3>${items.size?table(['Produto','Unidades vendidas','Subtotal sem descontos'],[...items.values()]
     .sort((a,b)=>b.quantity-a.quantity || a.name.localeCompare(b.name,'pt-BR'))
     .map(item=>[html(item.name),item.quantity,money(item.total)])):'<p class="empty">Nenhum produto vendido nesta data.</p>'}
-   ${daySales.length?'<h3>Movimentações do dia</h3>'+salesTable(daySales,true):''}`;
+   ${daySales.length?'<h3>Movimentações do dia</h3>'+salesTable(daySales,demoAccess.management()):''}`;
  }
 
  function render(root,route,notify,refresh,pageIcon) {
@@ -654,13 +672,13 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
    const currentDate = today();
    const value = salesDate || currentDate;
    const stock = flow==='estoque';
-   root.innerHTML = heading('Vendas e estoque','',stock?button('product-new','Novo produto','',true):button('sale-new','Registrar venda','',true))+
+   root.innerHTML = heading('Vendas e estoque','',stock?(demoAccess.management()?button('product-new','Novo produto','',true):''):button('sale-new','Registrar venda','',true))+
     sectionLinks([['#produtos','Vendas'],['#produtos/estoque','Estoque']],stock?1:0)+
     `<div class="section-tools"><label>Unidade <select data-sales-unit>${options(studioDirectory.units(),unit?.id)}</select></label></div>`+
     (stock ? section('Estoque',
     table(['Produto','Venda','Custo','Em estoque','Situação','Ações'],state.products.map(item=>[
      html(item.name)+"<br><small>"+html(item.category)+"</small>",money(item.price),money(item.cost),stockAt(item,unit?.id),productStatus(item,stockAt(item,unit?.id)),
-     button('product-edit','Editar',item.id)+' '+(unit?button('product-stock','Repor estoque',item.id):'')
+     (demoAccess.management()?button('product-edit','Editar',item.id)+' ':'')+(unit?button('product-stock','Ajustar estoque',item.id):'')
     ]))) : section('Vendas do dia',`<p class="muted">Demonstração com vendas de exemplo.</p><div class="section-tools"><label>Data da venda <input data-sales-date type="date" value="${html(value)}" max="${currentDate}"></label>
      ${button('sales-today','Hoje')}</div>`+(unit?dailySales(state.sales.filter(sale=>sale.unit===unit.id),value):'<p>Cadastre uma unidade para registrar vendas.</p>')));
    const dateInput=root.querySelector('[data-sales-date]');
@@ -753,12 +771,11 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   });
  }
 
- function renderStudent(root,student,notify,refresh,refreshMenu) {
+ function renderStudent(root,student,notify,refresh,refreshMenu,tab) {
   const state = load();
   const finish = (next,message)=>{store(next);refresh();refreshMenu();notify(message);};
   const contracts = state.contracts.filter(item=>item.student===student.id);
-  root.innerHTML = `<div class="section-tools"><h2>Contratos</h2>${button('choose-contract','Gerar contrato')}</div>${contractsTable(contracts,false)}
-   <div class="section-tools"><h2>Compras de produtos</h2>${demoAccess.allows('produtos')?button('sale-new','Registrar venda'):''}</div>
+  root.innerHTML = tab==='planos' ? `<div class="section-tools"><h2>Contratos</h2>${button('choose-contract','Gerar contrato')}</div>${contractsTable(contracts,false)}` : `<div class="section-tools"><h2>Compras de produtos</h2>${demoAccess.allows('produtos')?button('sale-new','Registrar venda'):''}</div>
    ${salesTable(state.sales.filter(item=>item.student===student.id),false)}`;
   for (const control of root.querySelectorAll('[data-commerce]')) control.onclick = ()=>{
    const {commerce:action,item} = control.dataset;
@@ -828,5 +845,9 @@ Ao assinar, o aluno ou responsável confirma que leu o resumo e recebeu as infor
   };
  }
 
- return {alerts,render,renderStudent,renderPortal,planPayment,paymentLabel};
+ function agendaSale(unitId,notify) {
+  const unit=studioDirectory.units().find(item=>item.id===unitId);
+  newSale((state,message)=>{store(state);renderNav();notify(message);},null,unit);
+ }
+ return {agendaSale,alerts,render,renderStudent,renderPortal,planPayment,paymentLabel};
 })();

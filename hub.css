@@ -357,3 +357,7 @@ dialog.hub-drawer :is(textarea,select,input:not([type=checkbox],[type=radio])){
  #main .student-heading p,#main .student-history{overflow-wrap:anywhere}
  .hub-drawer .studio-tools .btn{white-space:normal}
 }
+
+.quick-pay .split-pay{grid-column:1/-1}
+.shop-dialog .quick-pay .btn[aria-pressed="true"]{background:#c5eb32;color:#15161a;border-color:#c5eb32}
+.shop-dialog .checkout [hidden]{display:none!important}
