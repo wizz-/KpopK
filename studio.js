@@ -50,7 +50,8 @@ const studioDirectory = (() => {
  const selectField = (name,label,rows,value='',placeholder='Selecione',required=false) =>
   `<label>${label}<select name="${name}" ${required?'required':''}>${placeholder ? `<option value="">${placeholder}</option>` : ''}${optionTags(rows,value)}</select></label>`;
  const button = (action,label,id='',primary=false) =>
-  !demoAccess.management() && ['new-class','edit-class','manage-class','assign-cover','review-cover','remove-enrolled'].includes(action)?'':
+  (!demoAccess.allows('turmas') && ['new-class','edit-class','manage-class','remove-enrolled'].includes(action)) ||
+  (!demoAccess.management() && ['assign-cover','review-cover'].includes(action))?'':
   `<button type="button" class="btn${primary?' primary':''}" data-studio-action="${action}" data-studio-id="${clean(id)}">${label}</button>`;
  const empty = message => `<p class="studio-empty">${message}</p>`;
  const section = (title,content) => `<section class="studio-card"><h2>${title}</h2>${content}</section>`;
@@ -406,6 +407,12 @@ const studioDirectory = (() => {
    }
    const rows = [...expected.values()].sort((a,b)=>studentName(a.student).localeCompare(studentName(b.student),'pt-BR'));
    const checkedIn=arrivals();
+   const arrivalFor=row=>JSON.stringify([row.student,item.id,value,start]);
+   const arrivalControl=(row,index)=>{
+    const active=Boolean(checkedIn[arrivalFor(row)]);
+    if (value!==iso(new Date()) || !demoAccess.allows('alunos')) return active?'<small>Check-in na escola</small>':'';
+    return `<button type="button" class="btn" data-checkin="${index}">${active?'Desfazer check-in':'Confirmar check-in'}</button>`;
+   };
    const statusOf = row => {
     const trial = trials.find(entry=>entry.id===row.trial);
     if (trial && trialStatus(trial)==='Compareceu') return 'present';
@@ -416,7 +423,7 @@ const studioDirectory = (() => {
     <p class="studio-muted">${fullDate(value)} · ${start}–${slot.end} · ${clean(venue(item.room))}</p>
     ${editable && rows.length ? '<div class="studio-tools"><button class="btn" type="button" data-mark-present>Marcar todos presentes</button></div>' : ''}
     ${rows.length ? `<ul class="studio-roster studio-attendance">${rows.map((row,index)=>`<li><span><strong>${clean(studentName(row.student))}</strong>
-     ${row.kind?`<small>${row.kind}</small>`:''}${checkedIn[JSON.stringify([row.student,item.id,value,start])]?' <small>Check-in na escola</small>':''}</span>${editable ? `<label class="studio-attendance-toggle">
+     ${row.kind?`<small>${row.kind}</small>`:''}${arrivalControl(row,index)}</span>${editable ? `<label class="studio-attendance-toggle">
      <input type="checkbox" role="switch" name="attendance-${index}" value="present"
       aria-label="Presença de ${clean(studentName(row.student))}"${statusOf(row)==='present'?' checked':''}>
      <span class="studio-attendance-track" aria-hidden="true"></span>
@@ -434,6 +441,13 @@ const studioDirectory = (() => {
      })} : other);
      return save('sessions',{...record,attendance,note:values.note},{classes});
     },onClose);
+   for (const control of form.querySelectorAll('[data-checkin]')) control.onclick=()=>{
+    const row=rows[control.dataset.checkin], key=arrivalFor(row);
+    const confirmed=!checkedIn[key];
+    if (!arrive(row.student,key,confirmed)) return notify('Aula indisponível para check-in.');
+    checkedIn[key]=confirmed;
+    control.textContent=confirmed?'Desfazer check-in':'Confirmar check-in';
+   };
    const drawer=form.closest('dialog');
    drawer.classList.add('hub-drawer');
    const tools=document.createElement('div');
@@ -708,6 +722,8 @@ const studioDirectory = (() => {
     agendaDate ??= iso(new Date());
     agendaMonday ??= monday(agendaDate);
     actions='<a class="btn studio-link" href="#grade">Ver grade</a>'+(demoAccess.allows('turmas')?button('new-class','+ Nova turma','',true):'');
+    if (demoAccess.user.role==='consultant') actions=
+     '<a class="btn studio-link" href="#alunos/novo">+ Novo aluno</a>'+button('new-sale','+ Nova venda','',true);
     const daily = agendaView==='day';
     const viewButton=(value,label)=>`<button type="button" class="btn" data-studio-action="view-${value}" aria-pressed="${value===agendaView}">${label}</button>`;
     content=(demoAccess.management()?pendingCoverRequests():'')+filterBar()+`<div class="studio-weekbar">
@@ -748,6 +764,7 @@ const studioDirectory = (() => {
     const action=target.dataset.studioAction;
     const id=target.dataset.studioId;
     if(['units','rooms','teachers','modalities','areas'].includes(action)) resourceForm(action,id);
+    if(action==='new-sale' && demoAccess.allows('produtos')) commerce.agendaSale(filters.unit,notify);
     if(action==='new-class') classForm();
     if(action==='class') details(id);
     if(action==='slot'){
@@ -812,9 +829,13 @@ const studioDirectory = (() => {
      return {key,date:value,today:i===0,start:slot.start,end:slot.end,name:item.name,venue:[unit?.name,room?.name].filter(Boolean).join(' · '),checked:Boolean(checked[key])};
     })).sort((a,b)=>a.start.localeCompare(b.start)));
  }
- function arrive(student,key) {
+ function arrive(student,key,confirmed=true) {
   if (!studentAgenda(student).some(row=>row.today && row.key===key)) return false;
-  localStorage.setItem(arrivalKey,JSON.stringify({...arrivals(),[key]:true}));
+  const updated=arrivals();
+  if (confirmed) updated[key]=true;
+  else if (demoAccess.allows('alunos')) delete updated[key];
+  else return false;
+  localStorage.setItem(arrivalKey,JSON.stringify(updated));
   return true;
  }
  return {render,studentAgenda,arrive,teachers:()=>load().teachers,rooms:()=>load().rooms,studentClasses,cardSessions,classes:()=>load().classes,units:()=>load().units,hasRoute:route=>Object.hasOwn(sections,route),
