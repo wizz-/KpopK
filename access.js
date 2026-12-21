@@ -3,7 +3,7 @@
 const demoAccess = (() => {
  const roles = {
   owner:['Proprietária','Proprietária(o)','agenda','*'],
-  consultant:['Consultor(a)','Consultoria','atendimento','atendimento alunos contratos'],
+  consultant:['Recepção','Consultoria','agenda','agenda alunos atendimento contratos turmas produtos'],
   student:['Aluno(a)',null,'area-do-aluno','area-do-aluno'],
   guardian:['Responsável',null,'area-do-aluno','area-do-aluno']
  };
@@ -26,7 +26,6 @@ const demoAccess = (() => {
   if (grants!=='*' && !grants.split(' ').includes(page)) return false;
 
   if (page==='contratos' && sub==='modelos') return management();
-  if (page==='produtos' && sub==='estoque') return management();
   return true;
  }
  function login(done) {
